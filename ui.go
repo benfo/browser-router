@@ -22,20 +22,23 @@ const (
 	tabRules uiTab = iota
 	tabActivity
 	tabBrowsers
+	tabSettings
 	tabCount
 )
 
 const maxEvents = 500
 
 var (
-	tabNames = [tabCount]string{"Rules", "Activity", "Browsers"}
+	tabNames = [tabCount]string{"Rules", "Activity", "Browsers", "Settings"}
 
 	styleBold   = lipgloss.NewStyle().Bold(true)
 	styleAccent = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
-	styleTab    = lipgloss.NewStyle().Bold(true).Reverse(true)
+	styleTab    = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(lipgloss.Color("6"))
 	styleFaint  = lipgloss.NewStyle().Faint(true)
 	styleGood   = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	styleBad    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+
+	styleRemoved = styleBad.Strikethrough(true)
 )
 
 type browserRow struct {
@@ -57,6 +60,7 @@ type uiModel struct {
 	profiles   map[string][]BrowserProfile // cache, filled on first use
 
 	panel    *rulePanel
+	setting  *settingEdit
 	deleting bool
 
 	status    string
@@ -144,9 +148,13 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.panel != nil:
 			return m, m.updatePanel(msg)
+		case m.setting != nil:
+			return m, m.updateSettingEdit(msg)
 		case m.deleting:
 			m.deleting = false
-			if msg.String() == "y" {
+			if msg.String() == "y" && m.tab == tabSettings {
+				m.deleteSetting()
+			} else if msg.String() == "y" {
 				m.deleteRule()
 			}
 			return m, nil
@@ -157,6 +165,9 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Pastes and cursor blinks
 	if m.panel != nil {
 		return m, m.updatePanel(msg)
+	}
+	if m.setting != nil {
+		return m, m.updateSettingEdit(msg)
 	}
 	if paste, ok := msg.(tea.PasteMsg); ok && m.tab == tabRules && !m.deleting {
 		return m, m.openPanel(paste.Content)
@@ -183,7 +194,7 @@ func (m *uiModel) updateList(key string) tea.Cmd {
 		m.tab = (m.tab + 1) % tabCount
 	case "shift+tab", "left":
 		m.tab = (m.tab + tabCount - 1) % tabCount
-	case "1", "2", "3":
+	case "1", "2", "3", "4":
 		m.tab = uiTab(key[0] - '1')
 	case "up", "k":
 		m.moveCursor(-1)
@@ -205,6 +216,8 @@ func (m *uiModel) updateList(key string) tea.Cmd {
 			if key == "enter" {
 				return m.chooseBrowser()
 			}
+		case tabSettings:
+			return m.updateSettings(key)
 		}
 	}
 	return nil
@@ -305,6 +318,9 @@ func (m *uiModel) change(done string, apply func(*Config) error) bool {
 		if m.panel != nil && m.panel.edit >= 0 {
 			m.panel = nil // its rule may have moved
 		}
+		if m.setting != nil && m.setting.row.index >= 0 {
+			m.setting = nil // likewise
+		}
 		return m.fail(errors.New("the config was changed elsewhere and has been reloaded, so nothing was saved. Try again"))
 	}
 	if err := apply(cfg); err != nil {
@@ -335,6 +351,8 @@ func (m *uiModel) rowCount() int {
 		return len(m.cfg.Rules) + 1 // plus the default
 	case tabActivity:
 		return len(m.events)
+	case tabSettings:
+		return len(m.settings())
 	}
 	return len(m.browsers)
 }
@@ -368,6 +386,8 @@ func (m *uiModel) render() string {
 	var body []string
 	if m.panel != nil {
 		body = m.panelView(space)
+	} else if m.setting != nil {
+		body = m.settingEditView()
 	} else {
 		body = m.list(space)
 	}
@@ -396,6 +416,11 @@ func (m *uiModel) footer() []string {
 	switch {
 	case m.panel != nil:
 		help = m.panelHelp()
+	case m.setting != nil:
+		help = "enter save   esc cancel"
+	case m.deleting && m.tab == tabSettings:
+		status = styleBad.Render("Delete " + printable(m.selectedSetting().value) + "?")
+		help = "y delete   any other key cancel"
 	case m.deleting:
 		status = styleBad.Render(fmt.Sprintf("Delete rule #%d %s?", m.cursor[tabRules]+1, printable(m.cfg.Rules[m.cursor[tabRules]].Match)))
 		help = "y delete   any other key cancel"
@@ -403,6 +428,8 @@ func (m *uiModel) footer() []string {
 		help = "a or paste link: check/add   e edit   d delete   J/K move   tab next   q quit"
 	case m.tab == tabActivity:
 		help = "enter create rule   tab next   q quit"
+	case m.tab == tabSettings:
+		help = "enter switch, edit or add   d delete   tab next   q quit"
 	default:
 		help = "enter set default or add   tab next   q quit"
 	}
@@ -429,6 +456,8 @@ func (m *uiModel) list(space int) []string {
 			return []string{styleFaint.Render("No browsers found.")}
 		}
 		rows, tail = m.browserRows(), m.profileLines()
+	case tabSettings:
+		rows, tail = m.settingRows(), m.settingExample()
 	}
 
 	visible := max(space-len(head)-len(tail), 1)
@@ -436,7 +465,7 @@ func (m *uiModel) list(space int) []string {
 	out := head
 	for i := start; i < min(start+visible, len(rows)); i++ {
 		if i == marked {
-			out = append(out, styleAccent.Render("▸ "+rows[i]))
+			out = append(out, styleAccent.Render("▸ "+ansi.Strip(rows[i])))
 		} else {
 			out = append(out, "  "+rows[i])
 		}

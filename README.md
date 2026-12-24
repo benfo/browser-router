@@ -106,7 +106,7 @@ If no rule matches the address inside, rules for the redirect link itself apply.
 
 ### Tracking parameters
 
-Links from newsletters and social apps often carry parameters such as `utm_source` and `fbclid` that say where a click came from. To remove them before a link opens, add this to the config:
+Links from newsletters and social apps often carry parameters such as `utm_source` and `fbclid` that say where a click came from. To remove them before a link opens, turn that on in the Settings tab of `browser-router ui`, or add this to the config:
 
 ```yaml
 tracking:

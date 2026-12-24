@@ -394,7 +394,7 @@ func TestUIProgram(t *testing.T) {
 
 func TestUIHelpFitsNormalTerminal(t *testing.T) {
 	m := newTestUI(t, ruleA)
-	for _, keys := range [][]string{{"1"}, {"e"}, {"e"}, {"esc", "a"}, {"https://x.com", "enter"}, {"esc", "d"}, {"n", "2"}, {"3"}, {"enter"}} {
+	for _, keys := range [][]string{{"1"}, {"e"}, {"e"}, {"esc", "a"}, {"https://x.com", "enter"}, {"esc", "d"}, {"n", "2"}, {"3"}, {"enter"}, {"esc", "4"}, {"down", "enter"}} {
 		press(m, keys...)
 		footer := m.footer()
 		if help := footer[len(footer)-1]; lipgloss.Width(help) > 80 {
