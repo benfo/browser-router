@@ -193,10 +193,56 @@ func TestUIEditRule(t *testing.T) {
 	press(m, "e", "enter")
 	wantRules(t, ruleA, ruleB) // unchanged
 
-	press(m, "e", "x", "enter")
+	press(m, "e", "e", "x", "enter") // by hand
 	edited := ruleA
 	edited.Match = "a.comx"
 	wantRules(t, edited, ruleB)
+
+	press(m, "e", "4", "enter") // only the browser
+	edited.Browser, edited.Profile = "edge", ""
+	wantRules(t, edited, ruleB)
+}
+
+func TestUIEditSlides(t *testing.T) {
+	rule := Rule{Match: "github.com/myorg", Browser: "edge", Description: "keep me"}
+	m := newTestUI(t, ruleA, rule)
+	press(m, "down", "e")
+	wantScreen(t, m, "Edit rule #2", "Was   github.com/myorg → edge", "edge   ← now")
+	press(m, "left", "enter")
+	rule.Match = "github.com"
+	wantRules(t, ruleA, rule)
+
+	// A pasted link starts on the rule as it is, and narrows that rule.
+	press(m, "e")
+	paste(m, "https://github.com/team/repo")
+	if got := m.panel.pattern(); got != "github.com" {
+		t.Errorf("starts on %q", got)
+	}
+	press(m, "right", "enter")
+	rule.Match = "github.com/team"
+	wantRules(t, ruleA, rule)
+}
+
+func TestUIEditWarnsAboutOtherRules(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "github.com/a", Browser: "edge"}, Rule{Match: "github.com/b", Browser: "chrome"})
+	press(m, "e", "left")
+	wantScreen(t, m, "Rule #2 github.com/b would never run")
+	press(m, "esc", "down", "e", "e")
+	for range len("b") {
+		m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+	press(m, "a")
+	wantScreen(t, m, "rule #1 already uses this pattern")
+	press(m, "enter", "esc")
+	wantRules(t, Rule{Match: "github.com/a", Browser: "edge"}, Rule{Match: "github.com/b", Browser: "chrome"})
+}
+
+func TestUIEditRegexIsText(t *testing.T) {
+	rule := Rule{Match: "regex:a", Browser: "edge"}
+	m := newTestUI(t, rule)
+	press(m, "e", "1", "enter")
+	rule.Match = "regex:a1"
+	wantRules(t, rule)
 }
 
 func TestUIMarksRulesThatNeverRun(t *testing.T) {
@@ -342,5 +388,16 @@ func TestUIProgram(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(screen.String()), "live.example.com") {
 		t.Errorf("link never reached the screen")
+	}
+}
+
+func TestUIHelpFitsNormalTerminal(t *testing.T) {
+	m := newTestUI(t, ruleA)
+	for _, keys := range [][]string{{"1"}, {"e"}, {"e"}, {"esc", "a"}, {"https://x.com", "enter"}, {"esc", "d"}, {"n", "2"}, {"3"}, {"enter"}} {
+		press(m, keys...)
+		footer := m.footer()
+		if help := footer[len(footer)-1]; lipgloss.Width(help) > 80 {
+			t.Errorf("after %q: help is %d wide: %s", keys, lipgloss.Width(help), ansi.Strip(help))
+		}
 	}
 }

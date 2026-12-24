@@ -215,6 +215,33 @@ func linkStops(u *url.URL) (stops []linkStop, start int) {
 	return stops, max(start, 0)
 }
 
+// patternStops is linkStops for a saved pattern, starting on the pattern itself.
+// It returns a link to show it on, or nil for patterns that can't slide.
+func patternStops(pattern string) (u *url.URL, stops []linkStop, start int) {
+	if isRegex(pattern) || validatePattern(pattern) != nil {
+		return nil, nil, 0
+	}
+	u, err := parseLink("https://" + strings.TrimSuffix(strings.TrimPrefix(pattern, "*."), "/"))
+	if err != nil {
+		return nil, nil, 0
+	}
+
+	// Keep what is wider or narrower than the pattern, with the pattern between.
+	all, _ := linkStops(u)
+	own := linkStop{pattern, textWidth("https://"), textWidth(linkText(u))}
+	var narrower []linkStop
+	for _, s := range all {
+		switch {
+		case samePattern(s.pattern, pattern):
+		case covers(s.pattern, pattern):
+			stops = append(stops, s)
+		case covers(pattern, s.pattern):
+			narrower = append(narrower, s)
+		}
+	}
+	return u, append(append(stops, own), narrower...), len(stops)
+}
+
 // exampleLinks makes up links on both sides of a pattern's edge.
 func exampleLinks(pattern string) []string {
 	if isRegex(pattern) || validatePattern(pattern) != nil {

@@ -87,6 +87,32 @@ func TestLinkStopsAreNested(t *testing.T) {
 	}
 }
 
+func TestPatternStops(t *testing.T) {
+	tests := []struct {
+		pattern string
+		want    []string
+	}{
+		{"github.com/myorg", []string{"*.github.com", "github.com", "github.com/myorg"}},
+		{"*.google.com", []string{"*.google.com", "google.com"}},
+		{"*.docs.google.com", []string{"*.google.com", "*.docs.google.com", "docs.google.com"}},
+		{"*.example.com/docs", []string{"*.example.com", "*.example.com/docs", "example.com/docs"}},
+		{"*.github.io", []string{"*.github.io", "github.io"}},
+		{"localhost:3000", []string{"localhost", "localhost:3000"}},
+		{"GitHub.com/Org/", []string{"*.github.com", "github.com", "GitHub.com/Org/"}},
+		{"regex:x", nil},
+		{"exam*ple.com", nil},
+	}
+	for _, tt := range tests {
+		_, stops, start := patternStops(tt.pattern)
+		got := patternsOf(stops)
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: got %q, want %q", tt.pattern, got, tt.want)
+		} else if len(got) > 0 && got[start] != tt.pattern {
+			t.Errorf("%s: starts on %q", tt.pattern, got[start])
+		}
+	}
+}
+
 func TestCovers(t *testing.T) {
 	tests := []struct {
 		a, b string

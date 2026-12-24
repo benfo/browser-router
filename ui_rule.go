@@ -30,6 +30,7 @@ type rulePanel struct {
 	input textinput.Model
 
 	link  *url.URL // set once a link is given; kept when switching to text
+	shown *url.URL // what to slide along: the link, or one made from a saved pattern
 	stops []linkStop
 	stop  int
 
@@ -61,6 +62,10 @@ func (m *uiModel) openEdit(index int) tea.Cmd {
 	m.panel = m.newPanel(modeText, BrowserTarget{Browser: rule.Browser, Profile: rule.Profile})
 	m.panel.edit, m.panel.rule = index, rule
 	m.panel.input.SetValue(rule.Match)
+	if u, stops, start := patternStops(rule.Match); u != nil {
+		m.panel.mode, m.panel.shown, m.panel.stops, m.panel.stop = modeLink, u, stops, start
+		return nil
+	}
 	return m.panel.input.Focus()
 }
 
@@ -72,16 +77,20 @@ func (m *uiModel) openDefault(selected BrowserTarget) {
 func (m *uiModel) useLink() bool {
 	p := m.panel
 	u, err := parseLink(p.input.Value())
-	if err != nil || p.edit >= 0 {
+	if err != nil {
 		return false
 	}
 	stops, start := linkStops(u)
 	if len(stops) == 0 {
 		return false
 	}
-	p.mode, p.link, p.stops, p.stop = modeLink, u, stops, start
+	p.mode, p.link, p.shown, p.stops, p.stop = modeLink, u, u, stops, start
 	p.input.Blur()
-	p.selectTarget(m, m.nowTarget(u))
+	if p.edit < 0 {
+		p.selectTarget(m, m.nowTarget(u))
+	} else if i := slices.IndexFunc(stops, func(s linkStop) bool { return samePattern(s.pattern, p.rule.Match) }); i >= 0 {
+		p.stop = i // start from the rule as it is
+	}
 	return true
 }
 
@@ -220,7 +229,7 @@ func (m *uiModel) updatePanel(msg tea.Msg) tea.Cmd {
 		}
 	}
 
-	if paste, ok := msg.(tea.PasteMsg); ok && p.mode != modeDefault && p.edit < 0 {
+	if paste, ok := msg.(tea.PasteMsg); ok && p.mode != modeDefault {
 		// A pasted link replaces whatever was there.
 		if _, err := parseLink(paste.Content); err == nil {
 			p.input.SetValue(strings.TrimSpace(paste.Content))
@@ -283,7 +292,7 @@ func (m *uiModel) savePanel() {
 		return
 	}
 
-	if p.link != nil && m.sameTarget(target, m.nowTarget(p.link)) {
+	if p.edit < 0 && p.link != nil && m.sameTarget(target, m.nowTarget(p.link)) {
 		m.fail(errors.New("it already opens there. Choose a different browser or profile to make a rule"))
 		return
 	}
@@ -307,9 +316,11 @@ func (m *uiModel) panelHelp() string {
 	switch p := m.panel; {
 	case p.mode == modeDefault:
 		return "↑/↓ or number choose   enter save   esc cancel"
+	case p.mode == modeLink && p.edit >= 0:
+		return "←/→ slide   number open in   paste link   enter save   e by hand   esc cancel"
 	case p.mode == modeLink:
 		return "←/→ slide   ↑/↓ or number open in   enter save   e by hand   esc close"
-	case p.edit < 0 && isWebLink(p.input.Value()):
+	case isWebLink(p.input.Value()):
 		return "enter use this link   esc cancel"
 	}
 	return "↑/↓ open in   enter save   esc cancel"
@@ -329,21 +340,28 @@ func (m *uiModel) panelView(space int) []string {
 
 	var head []string
 	var now *BrowserTarget
+	if p.edit >= 0 {
+		head = append(head, styleBold.Render(fmt.Sprintf("Edit rule #%d", p.edit+1)))
+	} else if p.mode == modeText {
+		head = append(head, styleBold.Render("New rule"))
+	}
 	if p.mode == modeLink {
 		head = append(head, m.linkLines()...)
 	} else {
-		title := "New rule"
-		if p.edit >= 0 {
-			title = fmt.Sprintf("Edit rule #%d", p.edit+1)
-		}
-		head = append(head, styleBold.Render(title), "  "+p.input.View())
+		head = append(head, "  "+p.input.View())
+	}
+	head = append(head, "")
+	if p.edit >= 0 {
+		old := BrowserTarget{Browser: p.rule.Browser, Profile: p.rule.Profile}
+		now = &old
+		head = append(head, "Was   "+printable(p.rule.Match)+" → "+m.label(old))
 	}
 	if p.link != nil {
 		target := m.nowTarget(p.link)
-		now = &target
-		head = append(head, "", "Now   "+m.label(target)+", "+m.reason(m.cfg, p.link.String()))
-	} else {
-		head = append(head, "")
+		if now == nil {
+			now = &target
+		}
+		head = append(head, "Now   "+m.label(target)+", "+m.reason(m.cfg, p.link.String()))
 	}
 
 	plan, message := m.planLines()
@@ -365,7 +383,7 @@ func (m *uiModel) panelView(space int) []string {
 // the end of that part is on screen.
 func (m *uiModel) linkLines() []string {
 	s := m.panel.stops[m.panel.stop]
-	text := linkText(m.panel.link)
+	text := linkText(m.panel.shown)
 	width := max(m.width-2, 10)
 	left := max(s.to-width+1, 0)
 	right := left + width
@@ -391,7 +409,7 @@ func (m *uiModel) planLines() (*rulePlan, []string) {
 	if pattern == "" {
 		return nil, []string{styleFaint.Render("A pattern can be example.com, *.example.com, example.com/path or regex:...")}
 	}
-	if p.mode == modeText && p.edit < 0 && isWebLink(pattern) {
+	if p.mode == modeText && isWebLink(pattern) {
 		return nil, []string{styleFaint.Render("That's a link. Press enter to choose how much of it to match.")}
 	}
 	plan, err := planRule(m.cfg, m.newRule(), p.edit, m.links())
@@ -456,7 +474,11 @@ func (m *uiModel) targetLines(space int, now *BrowserTarget) []string {
 			line = styleAccent.Render("▸ " + strings.TrimPrefix(line, "  "))
 		}
 		if now != nil && m.sameTarget(*now, p.targets[i]) {
-			line += styleFaint.Render("   ← opens here now")
+			note := "   ← opens here now"
+			if p.edit >= 0 {
+				note = "   ← now"
+			}
+			line += styleFaint.Render(note)
 		}
 		lines = append(lines, line)
 	}
