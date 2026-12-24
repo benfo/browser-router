@@ -46,6 +46,10 @@ Rules are checked top to bottom, and the first match wins. Anything that doesn't
 
 If the config can't be read or a browser won't start, the link opens in the default browser or any installed one, and the reason is written to `browser-router.log` next to the config file.
 
+## Build
+
+On Windows, `.\build.ps1` builds both binaries into `dist\`, and `.\build.ps1 install` also updates the installed copy: `browser-router.exe` is the CLI, `browser-router-open.exe` is what Windows runs when a link is clicked.
+
 ## Release
 
 ```sh
