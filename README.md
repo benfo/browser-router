@@ -42,7 +42,7 @@ browser-router rules test https://mail.google.com
 
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 
-`browser-router monitor` shows URLs as they're routed. `browser-router config edit` opens the config file.
+`browser-router doctor` checks the registration, config, browsers and rules for problems. `browser-router monitor` shows URLs as they're routed. `browser-router config edit` opens the config file.
 
 If the config can't be read or a browser won't start, the link opens in the default browser or any installed one, and the reason is written to `browser-router.log` next to the config file.
 

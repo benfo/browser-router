@@ -237,18 +237,25 @@ func resolveProfile(browser, name string) string {
 	return name
 }
 
-// warnUnknownProfile only warns, as a config may be written for another machine.
-func warnUnknownProfile(browser, name string) {
+// unknownProfile reports whether a profile is known not to exist. It is false
+// when that can't be determined.
+func unknownProfile(browser, name string) bool {
 	kb, ok := findKnownBrowser(browser)
 	if !ok || name == "" {
-		return
+		return false
 	}
 	profiles, err := kb.profiles()
 	if err != nil {
-		return
+		return false
 	}
-	if _, ok := kb.findProfile(name, profiles); !ok {
-		fmt.Printf("Warning: no %s profile named %q on this machine (see: browser-router browsers profiles %s)\n", kb.Label, name, kb.ConfigKey)
+	_, found := kb.findProfile(name, profiles)
+	return !found
+}
+
+// warnUnknownProfile only warns, as a config may be written for another machine.
+func warnUnknownProfile(browser, name string) {
+	if unknownProfile(browser, name) {
+		fmt.Printf("Warning: no %s profile named %q on this machine (see: browser-router browsers profiles %s)\n", browser, name, browser)
 	}
 }
 

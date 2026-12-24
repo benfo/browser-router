@@ -26,6 +26,7 @@ func main() {
 		browsersCmd(),
 		configCmd(),
 		monitorCmd(),
+		doctorCmd(),
 	)
 
 	if err := root.Execute(); err != nil {
