@@ -104,6 +104,25 @@ Some apps wrap links in a redirect. For these, rules are checked against the add
 
 If no rule matches the address inside, rules for the redirect link itself apply. The original link is what opens, so Safe Links still scans it. Short links such as `bit.ly` aren't followed, as that would need a network request.
 
+### Tracking parameters
+
+Links from newsletters and social apps often carry parameters such as `utm_source` and `fbclid` that say where a click came from. To remove them before a link opens, add this to the config:
+
+```yaml
+tracking:
+  remove: true
+  params: [ref, "campaign_*"]  # optional, more parameters to remove
+  except: ["*.example.com"]    # optional, sites to leave alone
+```
+
+This removes `utm_*` and the click IDs added by Facebook, Instagram, Google, Microsoft, X, TikTok, Yandex, Mailchimp and HubSpot. The rest of the link stays exactly as it was. In `params`, a `*` at the end matches any ending, and case doesn't matter. `except` takes the same patterns as rules.
+
+- Rules are checked against the original link, and the Activity tab shows the original too.
+- Redirect links, such as Safe Links, open unchanged, so parameters inside them stay.
+- Signed links can stop working if any parameter is removed. Add those sites to `except`.
+
+`rules test` shows the link that will open if it differs. Nothing is sent over the network.
+
 ## Config
 
 `browser-router config edit` opens the file.

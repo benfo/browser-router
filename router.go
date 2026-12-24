@@ -80,23 +80,28 @@ func linkAddresses(u *url.URL) []*url.URL {
 
 func innerAddress(u *url.URL) *url.URL { return linkAddresses(u)[0] }
 
-// unwrapRedirect returns the address inside a known kind of redirect link, or nil.
-// Only the link itself is read, so nothing goes over the network.
-func unwrapRedirect(u *url.URL) *url.URL {
+// redirectParams returns the parameters that can hold the address inside a known
+// kind of redirect link, or nil for any other link.
+func redirectParams(u *url.URL) []string {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return nil
 	}
-	var params []string
 	switch host := strings.ToLower(u.Hostname()); {
 	case strings.HasSuffix(host, ".safelinks.protection.outlook.com"),
 		strings.HasSuffix(host, ".safelinks.protection.office365.us"),
 		host == "statics.teams.cdn.office.net" && strings.HasSuffix(u.Path, "/atp-safelinks.html"):
-		params = []string{"url"}
+		return []string{"url"}
 	case (host == "google.com" || host == "www.google.com") && u.Path == "/url":
-		params = []string{"url", "q"} // q can also hold the search terms
+		return []string{"url", "q"} // q can also hold the search terms
 	}
+	return nil
+}
+
+// unwrapRedirect returns the address inside a known kind of redirect link, or nil.
+// Only the link itself is read, so nothing goes over the network.
+func unwrapRedirect(u *url.URL) *url.URL {
 	query := u.Query()
-	for _, param := range params {
+	for _, param := range redirectParams(u) {
 		if inner, err := parseLink(query.Get(param)); err == nil {
 			return inner
 		}
@@ -204,6 +209,9 @@ func testURL(rawURL string, cfg *Config) {
 	fmt.Printf("URL:     %s\n", rawURL)
 	if _, address := matchLink(rawURL, cfg); address != rawURL {
 		fmt.Printf("Inside:  %s\n", address)
+	}
+	if link := cfg.linkToOpen(rawURL); link != rawURL {
+		fmt.Printf("Opens:   %s\n", link)
 	}
 	fmt.Printf("Browser: %s\n", target.Browser)
 	if target.Profile != "" {

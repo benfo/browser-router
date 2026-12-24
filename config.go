@@ -14,6 +14,7 @@ type Config struct {
 	Default  BrowserTarget         `yaml:"default"`
 	Rules    []Rule                `yaml:"rules"`
 	Browsers map[string]BrowserDef `yaml:"browsers"`
+	Tracking Tracking              `yaml:"tracking,omitempty"`
 }
 
 type Rule struct {

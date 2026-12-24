@@ -42,6 +42,9 @@ func doctorCmd() *cobra.Command {
 			if cfg != nil {
 				failed += printChecks("Browsers", checkBrowsers(cfg))
 				failed += printChecks("Rules", checkRules(cfg))
+				if checks := checkTracking(cfg); len(checks) > 0 {
+					failed += printChecks("Tracking parameters", checks)
+				}
 			}
 			if entry := lastLogEntry(); entry != "" {
 				path, _ := logPath()
@@ -128,6 +131,29 @@ func checkRules(cfg *Config) []check {
 		checks = append(checks, target(fmt.Sprintf("#%d %s", i+1, r.Match), r.Browser, r.Profile, r.options(), validateRule(r, cfg)))
 	}
 	return append(checks, target("everything else", cfg.Default.Browser, cfg.Default.Profile, launchOptions{}, validateBrowser(cfg.Default.Browser, cfg)))
+}
+
+// checkTracking returns nothing if the config doesn't mention tracking.
+func checkTracking(cfg *Config) []check {
+	t := cfg.Tracking
+	var checks []check
+	for _, param := range t.Params {
+		if err := validateParam(param); err != nil {
+			checks = append(checks, check{checkFail, fmt.Sprintf("params: %v", err)})
+		}
+	}
+	for _, pattern := range t.Except {
+		if err := validatePattern(pattern); err != nil {
+			checks = append(checks, check{checkFail, fmt.Sprintf("except: %v", err)})
+		}
+	}
+	switch {
+	case t.Remove:
+		checks = append(checks, check{checkOK, "removed from links before opening"})
+	case len(t.Params)+len(t.Except) > 0:
+		checks = append(checks, check{checkWarn, "not removed, as remove is not true"})
+	}
+	return checks
 }
 
 func lastLogEntry() string {

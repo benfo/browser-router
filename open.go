@@ -49,21 +49,23 @@ func openURL(rawURL string) error {
 // rule's arguments, as they were meant for another browser.
 func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed func() []knownBrowser) (BrowserTarget, string, error) {
 	var fallback launchOptions
+	link := rawURL
 	if cfg != nil {
+		link = cfg.linkToOpen(rawURL)
 		target, rule := route(rawURL, cfg)
 		var options launchOptions
 		if i := matchIndex(rawURL, cfg); i >= 0 {
 			options = cfg.Rules[i].options()
 			fallback.Private = options.Private
 		}
-		err := start(target, options, rawURL, cfg)
+		err := start(target, options, link, cfg)
 		if err == nil {
 			return target, rule, nil
 		}
 		logError(fmt.Errorf("launch %q: %w", target.Browser, err))
 
 		if target != cfg.Default || len(options.Args) > 0 {
-			err := start(cfg.Default, fallback, rawURL, cfg)
+			err := start(cfg.Default, fallback, link, cfg)
 			if err == nil {
 				return cfg.Default, "", nil
 			}
@@ -74,7 +76,7 @@ func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed fu
 	for _, kb := range installed() {
 		target := BrowserTarget{Browser: kb.ConfigKey}
 		detected := &Config{Browsers: map[string]BrowserDef{kb.ConfigKey: kb.def()}}
-		err := start(target, fallback, rawURL, detected)
+		err := start(target, fallback, link, detected)
 		if err == nil {
 			return target, "", nil
 		}

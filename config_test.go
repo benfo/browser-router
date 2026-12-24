@@ -45,6 +45,7 @@ func TestSaveConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := defaultConfig()
+	cfg.Tracking = Tracking{Remove: true, Params: []string{"ref"}, Except: []string{"example.com"}}
 	for _, match := range []string{"a.com", "b.com"} { // create, then replace
 		cfg.Rules = append(cfg.Rules, Rule{Match: match, Browser: "chrome", Profile: "Work", Private: true, Args: []string{"--app={url}"}})
 		if err := saveConfig(cfg); err != nil {

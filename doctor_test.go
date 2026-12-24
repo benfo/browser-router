@@ -54,3 +54,20 @@ func TestCheckBrowsersAndRules(t *testing.T) {
 		t.Errorf("rules: got %v, want %v", got, want)
 	}
 }
+
+func TestCheckTracking(t *testing.T) {
+	tests := []struct {
+		tracking Tracking
+		want     []checkLevel
+	}{
+		{Tracking{}, nil},
+		{Tracking{Remove: true, Params: []string{"ref", "x_*"}, Except: []string{"*.example.com"}}, []checkLevel{checkOK}},
+		{Tracking{Params: []string{"ref"}}, []checkLevel{checkWarn}},
+		{Tracking{Remove: true, Params: []string{"*", "a=b"}, Except: []string{"https://example.com"}}, []checkLevel{checkFail, checkFail, checkFail, checkOK}},
+	}
+	for _, tt := range tests {
+		if got := levels(checkTracking(&Config{Tracking: tt.tracking})); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%+v: got %v, want %v", tt.tracking, got, tt.want)
+		}
+	}
+}
