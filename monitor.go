@@ -131,6 +131,10 @@ func createRuleInteractive(e monitorEvent, inputCh <-chan string) {
 	}
 
 	suggestions := suggestPatterns(u)
+	if len(suggestions) == 0 {
+		fmt.Println("No rule can be created for this URL.")
+		return
+	}
 
 	fmt.Println()
 	fmt.Println(strings.Repeat("─", 60))
@@ -201,12 +205,15 @@ func createRuleInteractive(e monitorEvent, inputCh <-chan string) {
 // suggestPatterns generates candidate rule patterns from a parsed URL.
 func suggestPatterns(u *url.URL) []string {
 	var out []string
-	host := u.Hostname()
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return nil
+	}
 	parts := strings.Split(host, ".")
 
 	// host:port — most specific, suggest first for localhost-style URLs
 	if u.Port() != "" {
-		out = append(out, u.Host)
+		out = append(out, strings.ToLower(u.Host))
 	}
 
 	// exact host

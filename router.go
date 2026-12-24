@@ -30,8 +30,9 @@ func route(rawURL string, cfg *Config) (BrowserTarget, string) {
 //	host:port         — exact host+port match  (e.g. "localhost:3000")
 //	*.example.com     — the domain and any subdomain
 //	example.com       — exact hostname match
+//	example.com/path  — any of the host forms, limited to a path and everything below it
 //
-// Hosts are compared case-insensitively.
+// Hosts are compared case-insensitively, paths case-sensitively.
 func matchRule(pattern string, u *url.URL) bool {
 	if expr, ok := strings.CutPrefix(pattern, "regex:"); ok {
 		re, err := regexp.Compile(expr)
@@ -43,7 +44,8 @@ func matchRule(pattern string, u *url.URL) bool {
 		return re.MatchString(u.String()) || re.MatchString(lower.String())
 	}
 
-	return matchHost(strings.ToLower(pattern), u)
+	host, path, _ := strings.Cut(pattern, "/")
+	return matchHost(strings.ToLower(host), u) && matchPath(path, u.Path)
 }
 
 func matchHost(pattern string, u *url.URL) bool {
@@ -62,6 +64,13 @@ func matchHost(pattern string, u *url.URL) bool {
 		}
 	}
 	return false
+}
+
+// matchPath matches whole segments: "myorg" covers /myorg and /myorg/repo but not /myorg2.
+func matchPath(pattern, path string) bool {
+	pattern = strings.Trim(pattern, "/")
+	path = strings.TrimPrefix(path, "/")
+	return pattern == "" || path == pattern || strings.HasPrefix(path, pattern+"/")
 }
 
 func testURL(rawURL string, cfg *Config) {

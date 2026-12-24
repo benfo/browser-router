@@ -32,10 +32,13 @@ On Windows, then pick "Browser Router" in Settings > Default Apps.
 ```sh
 browser-router rules add --match "*.google.com" --browser chrome
 browser-router rules add --match "outlook.com" --browser chrome --profile "Work"
+browser-router rules add --match "github.com/myorg" --browser firefox
 browser-router rules add --match "regex:github\.com/myorg" --browser firefox
 browser-router rules list
 browser-router rules test https://mail.google.com
 ```
+
+`*.google.com` also covers `google.com`, and `github.com/myorg` covers everything below that path.
 
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 
