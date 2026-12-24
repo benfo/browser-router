@@ -17,6 +17,7 @@ func launch(target BrowserTarget, rawURL string, cfg *Config) error {
 		return fmt.Errorf("no executable configured for browser %q on %s", target.Browser, runtime.GOOS)
 	}
 
+	target.Profile = resolveProfile(target.Browser, target.Profile)
 	args := buildArgs(target, rawURL, def)
 	cmd := exec.Command(exe, args...)
 	return cmd.Start()

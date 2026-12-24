@@ -172,6 +172,7 @@ func rulesAddCmd() *cobra.Command {
 				fmt.Printf(" (profile: %s)", profile)
 			}
 			fmt.Println()
+			warnUnknownProfile(browser, profile)
 			return nil
 		},
 	}
@@ -299,6 +300,7 @@ func browsersSetDefaultCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("Default set to %q\n", args[0])
+			warnUnknownProfile(args[0], profile)
 			return nil
 		},
 	}
@@ -384,7 +386,7 @@ func browsersDetectCmd() *cobra.Command {
 					for _, p := range profiles {
 						fmt.Printf("    %-20s → %s\n", p.DirName, p.DisplayName)
 						fmt.Printf("      add rule: browser-router rules add --match \"<pattern>\" --browser %s --profile \"%s\"\n",
-							kb.ConfigKey, p.DirName)
+							kb.ConfigKey, kb.profileArg(p))
 					}
 				}
 

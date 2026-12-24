@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,8 +13,8 @@ import (
 )
 
 type BrowserProfile struct {
-	DirName     string // passed to --profile-directory or -P
-	DisplayName string // human-readable label
+	DirName     string // profile folder name
+	DisplayName string // name shown in the browser
 }
 
 type knownBrowser struct {
@@ -126,6 +127,67 @@ func (kb knownBrowser) isInstalled() bool {
 		return err == nil
 	}
 	return false
+}
+
+// profileArg is the value the browser's profile flag expects: Firefox's -P
+// takes the profile name, Chromium's --profile-directory takes the folder.
+func (kb knownBrowser) profileArg(p BrowserProfile) string {
+	if kb.ProfileType == "firefox" {
+		return p.DisplayName
+	}
+	return p.DirName
+}
+
+// findProfile looks a profile up by folder or display name. What the browser
+// itself expects wins, then exact matches, then case-insensitive ones.
+func (kb knownBrowser) findProfile(name string, profiles []BrowserProfile) (BrowserProfile, bool) {
+	matchers := []func(BrowserProfile) bool{
+		func(p BrowserProfile) bool { return kb.profileArg(p) == name },
+		func(p BrowserProfile) bool { return p.DisplayName == name || p.DirName == name },
+		func(p BrowserProfile) bool {
+			return strings.EqualFold(p.DisplayName, name) || strings.EqualFold(p.DirName, name)
+		},
+	}
+	for _, matches := range matchers {
+		for _, p := range profiles {
+			if matches(p) {
+				return p, true
+			}
+		}
+	}
+	return BrowserProfile{}, false
+}
+
+// resolveProfile turns a configured profile name into the browser's flag value.
+// Names that can't be resolved are passed through unchanged.
+func resolveProfile(browser, name string) string {
+	kb, ok := findKnownBrowser(browser)
+	if !ok || name == "" {
+		return name
+	}
+	profiles, err := kb.profiles()
+	if err != nil {
+		return name
+	}
+	if p, ok := kb.findProfile(name, profiles); ok {
+		return kb.profileArg(p)
+	}
+	return name
+}
+
+// warnUnknownProfile only warns, as a config may be written for another machine.
+func warnUnknownProfile(browser, name string) {
+	kb, ok := findKnownBrowser(browser)
+	if !ok || name == "" {
+		return
+	}
+	profiles, err := kb.profiles()
+	if err != nil {
+		return
+	}
+	if _, ok := kb.findProfile(name, profiles); !ok {
+		fmt.Printf("Warning: no %s profile named %q on this machine (see: browser-router browsers profiles %s)\n", kb.Label, name, kb.ConfigKey)
+	}
 }
 
 func (kb knownBrowser) profiles() ([]BrowserProfile, error) {

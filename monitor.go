@@ -205,6 +205,7 @@ func createRuleInteractive(e monitorEvent, inputCh <-chan string) {
 		fmt.Printf(" / %s", profileInput)
 	}
 	fmt.Println()
+	warnUnknownProfile(browserInput, profileInput)
 	fmt.Println(strings.Repeat("─", 60))
 }
 

@@ -38,7 +38,7 @@ browser-router rules list
 browser-router rules test https://mail.google.com
 ```
 
-`*.google.com` also covers `google.com`, and `github.com/myorg` covers everything below that path.
+`*.google.com` also covers `google.com`, and `github.com/myorg` covers everything below that path. `--profile` takes the profile's display name or its folder name (`browsers profiles <browser>` lists both).
 
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 
@@ -52,7 +52,6 @@ git tag v0.1.0 && git push origin v0.1.0
 
 ## Roadmap
 
-- [ ] Resolve rule profiles by display name (e.g. `profile: Work`) via Chrome's `Local State`, since folder names like `Profile 1` differ per machine. Exact folder-name match wins.
 - [ ] Config path override (`BROWSER_ROUTER_CONFIG` or `config path --set`) so the config can live in a synced folder.
 - [ ] UI for rule management (Wails, Fyne, Tauri or embedded webview), once the CLI is stable.
 - [ ] System tray icon.
