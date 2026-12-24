@@ -104,3 +104,80 @@ func TestValidateRule(t *testing.T) {
 		t.Error("unknown browser accepted")
 	}
 }
+
+const (
+	safeLink   = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fgithub.com%2Fmyorg%2Frepo%3Fx%3D1&data=05%7C02&reserved=0"
+	googleLink = "https://www.google.com/url?q=https://github.com/myorg/repo&sa=D"
+)
+
+func TestInnerAddress(t *testing.T) {
+	const repo = "https://github.com/myorg/repo"
+	nested := "https://nam02.safelinks.protection.outlook.com/?url=" + url.QueryEscape(googleLink)
+	deep := repo
+	for range maxRedirects + 3 {
+		deep = "https://www.google.com/url?q=" + url.QueryEscape(deep)
+	}
+	tests := []struct{ name, link, want string }{
+		{"safe link", safeLink, repo + "?x=1"},
+		{"safe link, upper case host", "https://EUR01.SafeLinks.Protection.Outlook.com/?url=" + repo, repo},
+		{"safe link, us government", "https://usg01.safelinks.protection.office365.us/?url=" + repo, repo},
+		{"teams", "https://statics.teams.cdn.office.net/evergreen-assets/safelinks/1/atp-safelinks.html?url=" + url.QueryEscape(repo) + "&locale=en-us", repo},
+		{"google q", googleLink, repo},
+		{"google url", "https://google.com/url?sa=t&q=my+search&url=" + url.QueryEscape(repo), repo},
+		{"nested", nested, repo},
+		{"nested with a bad centre", "https://x.safelinks.protection.outlook.com/?url=" + url.QueryEscape("https://www.google.com/url?q=nope"), "https://www.google.com/url?q=nope"},
+
+		// Routed by their own address
+		{"missing", "https://x.safelinks.protection.outlook.com/?data=1", ""},
+		{"empty", "https://www.google.com/url?q=", ""},
+		{"malformed", "https://x.safelinks.protection.outlook.com/?url=http%3A%2F%2F%5Bbad", ""},
+		{"bad escape", "https://x.safelinks.protection.outlook.com/?url=%zz", ""},
+		{"no host", "https://www.google.com/url?q=https%3A%2F%2F%2Fpath", ""},
+		{"script", "https://www.google.com/url?q=javascript%3Aalert(1)", ""},
+		{"file", "https://www.google.com/url?q=file%3A%2F%2Fserver%2Fshare", ""},
+		{"other site", "https://example.com/?url=" + repo, ""},
+		{"lookalike host", "https://safelinks.protection.outlook.com.evil.com/?url=" + repo, ""},
+		{"lookalike suffix", "https://evilsafelinks.protection.outlook.com/?url=" + repo, ""},
+		{"google search", "https://www.google.com/search?q=" + repo, ""},
+		{"other google site", "https://docs.google.com/url?q=" + repo, ""},
+	}
+	for _, tt := range tests {
+		want := tt.want
+		if want == "" {
+			want = tt.link
+		}
+		if got := innerAddress(mustParse(t, tt.link)).String(); got != want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, want)
+		}
+	}
+	if got := len(linkAddresses(mustParse(t, deep))); got != maxRedirects+1 {
+		t.Errorf("followed %d addresses, want %d", got, maxRedirects+1)
+	}
+}
+
+func TestRouteRedirectLinks(t *testing.T) {
+	cfg := &Config{
+		Default: BrowserTarget{Browser: "edge"},
+		Rules: []Rule{
+			{Match: "*.outlook.com", Browser: "chrome"},
+			{Match: "github.com/myorg", Browser: "firefox"},
+		},
+	}
+	other := "https://x.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com"
+	unmatched := "https://www.google.com/url?q=https%3A%2F%2Fexample.com"
+	tests := []struct {
+		link    string
+		index   int
+		address string
+	}{
+		{safeLink, 1, "https://github.com/myorg/repo?x=1"}, // beats the rule for the wrapper
+		{other, 0, other}, // no rule for the address inside
+		{unmatched, -1, "https://example.com"},
+		{"https://github.com/myorg", 1, "https://github.com/myorg"},
+	}
+	for _, tt := range tests {
+		if i, address := matchLink(tt.link, cfg); i != tt.index || address != tt.address {
+			t.Errorf("%s: got %d, %q; want %d, %q", tt.link, i, address, tt.index, tt.address)
+		}
+	}
+}

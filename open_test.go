@@ -66,3 +66,13 @@ func TestOpenWithFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestRedirectLinkOpensUnchanged(t *testing.T) {
+	cfg := &Config{Default: BrowserTarget{Browser: "edge"}, Rules: []Rule{{Match: "github.com", Browser: "chrome"}}}
+	var opened string
+	start := func(_ BrowserTarget, rawURL string, _ *Config) error { opened = rawURL; return nil }
+	target, _, err := openWithFallback(safeLink, cfg, start, nil)
+	if err != nil || target.Browser != "chrome" || opened != safeLink {
+		t.Errorf("opened %q in %q (%v)", opened, target.Browser, err)
+	}
+}

@@ -26,9 +26,16 @@ func openURL(rawURL string) error {
 	if err != nil {
 		return err
 	}
+	address := ""
+	if cfg != nil {
+		if _, a := matchLink(rawURL, cfg); a != rawURL {
+			address = a
+		}
+	}
 	broadcastToMonitor(monitorEvent{
 		Time:    time.Now(),
 		URL:     rawURL,
+		Address: address,
 		Browser: target.Browser,
 		Profile: target.Profile,
 		Rule:    rule,

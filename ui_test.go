@@ -401,3 +401,22 @@ func TestUIHelpFitsNormalTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestUIRedirectLinkUsesTheAddressInside(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "*.outlook.com", Browser: "firefox", Profile: "dev"})
+	press(m, "2")
+	m.Update(monitorEvent{URL: safeLink, Address: "https://github.com/myorg/repo?x=1", Browser: "firefox", Profile: "dev"})
+	wantScreen(t, m, "↪ https://github.com/")
+	press(m, "enter")
+	wantScreen(t, m, "inside a redirect link from eur01.safelinks.protection.outlook.com", "https://github.com/myorg/repo",
+		"Now   firefox / dev, because of rule #1 *.outlook.com")
+	press(m, "right", "4")
+	if strings.Contains(screen(m), "would still open") {
+		t.Errorf("the new rule would not catch its own link:\n%s", screen(m))
+	}
+	press(m, "enter")
+	wantRules(t, Rule{Match: "*.outlook.com", Browser: "firefox", Profile: "dev"}, Rule{Match: "github.com/myorg", Browser: "edge"})
+	press(m, "1")
+	paste(m, safeLink)
+	wantScreen(t, m, "Now   edge, because of rule #2 github.com/myorg")
+}

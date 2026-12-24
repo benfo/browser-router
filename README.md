@@ -82,6 +82,15 @@ browser-router browsers set-default edge
 
 The first match wins, and anything else opens in the default browser. Paths are case-sensitive.
 
+### Redirect links
+
+Some apps wrap links in a redirect. For these, rules are checked against the address inside:
+
+- Microsoft Safe Links, from Outlook and Teams
+- `google.com/url`, from Gmail and Google Docs
+
+If no rule matches the address inside, rules for the redirect link itself apply. The original link is what opens, so Safe Links still scans it. Short links such as `bit.ly` aren't followed, as that would need a network request.
+
 ## Config
 
 `browser-router config edit` opens the file.

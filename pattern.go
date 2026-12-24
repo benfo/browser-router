@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -95,7 +94,11 @@ func planRule(cfg *Config, rule Rule, edit int, links []string) (rulePlan, error
 func placeRule(rules []Rule, pattern string, links []string) int {
 	var matched []*url.URL
 	for _, link := range links {
-		if u, err := url.Parse(link); err == nil && matchRule(pattern, u) {
+		u, err := url.Parse(link)
+		if err != nil {
+			continue
+		}
+		if u = innerAddress(u); matchRule(pattern, u) {
 			matched = append(matched, u)
 		}
 	}
@@ -122,18 +125,6 @@ func placeRule(rules []Rule, pattern string, links []string) int {
 type linkStop struct {
 	pattern  string
 	from, to int // columns in linkText
-}
-
-// parseLink accepts only web links, which can never be valid patterns.
-func parseLink(text string) (*url.URL, error) {
-	u, err := url.Parse(strings.TrimSpace(text))
-	if err != nil {
-		return nil, err
-	}
-	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return nil, errors.New("not a web link")
-	}
-	return u, nil
 }
 
 // linkText is the link as shown on screen, without any username and password.

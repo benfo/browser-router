@@ -29,7 +29,8 @@ type rulePanel struct {
 	rule  Rule // the rule as it was, when editing
 	input textinput.Model
 
-	link  *url.URL // set once a link is given; kept when switching to text
+	given *url.URL // set once a link is given; kept when switching to text
+	link  *url.URL // the given link, or the address inside it if it's a redirect link
 	shown *url.URL // what to slide along: the link, or one made from a saved pattern
 	stops []linkStop
 	stop  int
@@ -76,18 +77,19 @@ func (m *uiModel) openDefault(selected BrowserTarget) {
 // useLink switches to sliding if the text is a web link.
 func (m *uiModel) useLink() bool {
 	p := m.panel
-	u, err := parseLink(p.input.Value())
+	given, err := parseLink(p.input.Value())
 	if err != nil {
 		return false
 	}
+	u := innerAddress(given)
 	stops, start := linkStops(u)
 	if len(stops) == 0 {
 		return false
 	}
-	p.mode, p.link, p.shown, p.stops, p.stop = modeLink, u, u, stops, start
+	p.mode, p.given, p.link, p.shown, p.stops, p.stop = modeLink, given, u, u, stops, start
 	p.input.Blur()
 	if p.edit < 0 {
-		p.selectTarget(m, m.nowTarget(u))
+		p.selectTarget(m, m.nowTarget(given))
 	} else if i := slices.IndexFunc(stops, func(s linkStop) bool { return samePattern(s.pattern, p.rule.Match) }); i >= 0 {
 		p.stop = i // start from the rule as it is
 	}
@@ -292,7 +294,7 @@ func (m *uiModel) savePanel() {
 		return
 	}
 
-	if p.edit < 0 && p.link != nil && m.sameTarget(target, m.nowTarget(p.link)) {
+	if p.edit < 0 && p.link != nil && m.sameTarget(target, m.nowTarget(p.given)) {
 		m.fail(errors.New("it already opens there. Choose a different browser or profile to make a rule"))
 		return
 	}
@@ -346,6 +348,9 @@ func (m *uiModel) panelView(space int) []string {
 		head = append(head, styleBold.Render("New rule"))
 	}
 	if p.mode == modeLink {
+		if p.link != p.given {
+			head = append(head, styleFaint.Render("The address inside a redirect link from "+printable(p.given.Hostname())))
+		}
 		head = append(head, m.linkLines()...)
 	} else {
 		head = append(head, "  "+p.input.View())
@@ -357,11 +362,11 @@ func (m *uiModel) panelView(space int) []string {
 		head = append(head, "Was   "+printable(p.rule.Match)+" → "+m.label(old))
 	}
 	if p.link != nil {
-		target := m.nowTarget(p.link)
+		target := m.nowTarget(p.given)
 		if now == nil {
 			now = &target
 		}
-		head = append(head, "Now   "+m.label(target)+", "+m.reason(m.cfg, p.link.String()))
+		head = append(head, "Now   "+m.label(target)+", "+m.reason(m.cfg, p.given.String()))
 	}
 
 	plan, message := m.planLines()
@@ -438,7 +443,7 @@ func (m *uiModel) planLines() (*rulePlan, []string) {
 	if by := blockedBy(rules, plan.index); by >= 0 {
 		lines = append(lines, styleBad.Render(fmt.Sprintf("It would never run, because rule #%d %s comes first", by+1, printable(rules[by].Match))))
 	} else if p.link != nil {
-		link := p.link.String()
+		link := p.given.String()
 		if i := matchIndex(link, plan.cfg); i != plan.index {
 			target, _ := route(link, plan.cfg)
 			lines = append(lines, styleBad.Render(fmt.Sprintf("This link would still open in %s, %s", m.label(target), m.reason(plan.cfg, link))))
@@ -506,6 +511,7 @@ func (m *uiModel) checkLines(plan *rulePlan) []string {
 		if err != nil || u.Host == "" {
 			return
 		}
+		u = innerAddress(u)
 		text := printable(u.Host + strings.TrimSuffix(u.Path, "/"))
 		if seen[text] {
 			return
@@ -534,7 +540,7 @@ func (m *uiModel) checkLines(plan *rulePlan) []string {
 
 	if m.panel.link != nil {
 		if m.panel.mode == modeText {
-			check(m.panel.link.String(), false)
+			check(m.panel.given.String(), false)
 		} else { // already on screen
 			seen[printable(m.panel.link.Host+strings.TrimSuffix(m.panel.link.Path, "/"))] = true
 		}

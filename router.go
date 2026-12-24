@@ -20,16 +20,88 @@ func route(rawURL string, cfg *Config) (BrowserTarget, string) {
 
 // matchIndex returns the index of the first rule that matches, or -1.
 func matchIndex(rawURL string, cfg *Config) int {
+	i, _ := matchLink(rawURL, cfg)
+	return i
+}
+
+// matchLink is matchIndex, and also returns the address that decided it. That
+// differs from rawURL when it is a redirect link: rules are tried on the address
+// inside first, then on the redirect link itself.
+func matchLink(rawURL string, cfg *Config) (int, string) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return -1
+		return -1, rawURL
 	}
-	for i, rule := range cfg.Rules {
-		if matchRule(rule.Match, u) {
-			return i
+	text := func(address *url.URL) string {
+		if address == u {
+			return rawURL
+		}
+		return address.String()
+	}
+	addresses := linkAddresses(u)
+	for _, address := range addresses {
+		for i, rule := range cfg.Rules {
+			if matchRule(rule.Match, address) {
+				return i, text(address)
+			}
 		}
 	}
-	return -1
+	return -1, text(addresses[0])
+}
+
+// parseLink accepts only web links, which can never be valid patterns.
+func parseLink(text string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(text))
+	if err != nil {
+		return nil, err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, errors.New("not a web link")
+	}
+	return u, nil
+}
+
+// maxRedirects limits how many redirect links inside each other are followed.
+const maxRedirects = 5
+
+// linkAddresses returns the addresses a link carries, innermost first and the
+// link itself last.
+func linkAddresses(u *url.URL) []*url.URL {
+	addresses := []*url.URL{u}
+	for range maxRedirects {
+		inner := unwrapRedirect(addresses[0])
+		if inner == nil {
+			break
+		}
+		addresses = append([]*url.URL{inner}, addresses...)
+	}
+	return addresses
+}
+
+func innerAddress(u *url.URL) *url.URL { return linkAddresses(u)[0] }
+
+// unwrapRedirect returns the address inside a known kind of redirect link, or nil.
+// Only the link itself is read, so nothing goes over the network.
+func unwrapRedirect(u *url.URL) *url.URL {
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil
+	}
+	var params []string
+	switch host := strings.ToLower(u.Hostname()); {
+	case strings.HasSuffix(host, ".safelinks.protection.outlook.com"),
+		strings.HasSuffix(host, ".safelinks.protection.office365.us"),
+		host == "statics.teams.cdn.office.net" && strings.HasSuffix(u.Path, "/atp-safelinks.html"):
+		params = []string{"url"}
+	case (host == "google.com" || host == "www.google.com") && u.Path == "/url":
+		params = []string{"url", "q"} // q can also hold the search terms
+	}
+	query := u.Query()
+	for _, param := range params {
+		if inner, err := parseLink(query.Get(param)); err == nil {
+			return inner
+		}
+	}
+	return nil
 }
 
 // matchRule supports these pattern types:
@@ -127,6 +199,9 @@ func testURL(rawURL string, cfg *Config) {
 	def, ok := cfg.Browsers[target.Browser]
 
 	fmt.Printf("URL:     %s\n", rawURL)
+	if _, address := matchLink(rawURL, cfg); address != rawURL {
+		fmt.Printf("Inside:  %s\n", address)
+	}
 	fmt.Printf("Browser: %s\n", target.Browser)
 	if target.Profile != "" {
 		fmt.Printf("Profile: %s\n", target.Profile)

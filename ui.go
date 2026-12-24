@@ -465,8 +465,12 @@ func (m *uiModel) eventRows() []string {
 		if e.Rule != "" {
 			rule = e.Rule
 		}
+		link := e.URL
+		if e.Address != "" {
+			link = "↪ " + e.Address
+		}
 		target := m.label(BrowserTarget{Browser: e.Browser, Profile: e.Profile})
-		rows = append(rows, fmt.Sprintf("%s  %s  %s  %s", e.Time.Local().Format("15:04:05"), pad(e.URL, width), pad(target, 20), printable(rule)))
+		rows = append(rows, fmt.Sprintf("%s  %s  %s  %s", e.Time.Local().Format("15:04:05"), pad(link, width), pad(target, 20), printable(rule)))
 	}
 	return rows
 }
