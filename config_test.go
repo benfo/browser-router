@@ -46,7 +46,7 @@ func TestSaveConfig(t *testing.T) {
 	}
 	cfg := defaultConfig()
 	for _, match := range []string{"a.com", "b.com"} { // create, then replace
-		cfg.Rules = append(cfg.Rules, Rule{Match: match, Browser: "chrome", Profile: "Work"})
+		cfg.Rules = append(cfg.Rules, Rule{Match: match, Browser: "chrome", Profile: "Work", Private: true, Args: []string{"--app={url}"}})
 		if err := saveConfig(cfg); err != nil {
 			t.Fatal(err)
 		}

@@ -53,8 +53,9 @@ Run `browser-router ui` and paste a link to see where it opens and why. To chang
 |---|---|
 | `←` `→` | Match more or less of the link |
 | `↑` `↓` or a number | Choose where it opens |
+| `p` | Open in a private window, or not |
 | `Enter` | Save |
-| `e` | Type the pattern by hand |
+| `e` | Type the pattern by hand (then `Ctrl+P` is private) |
 
 New rules go above any broader rule that would catch the link first. The Activity tab lists links as they open, and `Enter` turns one into a rule. Links aren't saved to disk.
 
@@ -81,6 +82,18 @@ browser-router browsers set-default edge
 | `regex:^https://.*\.dev/` | The full URL, as a [Go regular expression](https://pkg.go.dev/regexp/syntax) |
 
 The first match wins, and anything else opens in the default browser. Paths are case-sensitive.
+
+### Private windows and extra arguments
+
+```sh
+browser-router rules add --match "bank.com" --browser edge --private
+browser-router rules add --match "calendar.google.com" --browser chrome --arg "--app={url}"
+```
+
+In the config these are `private: true` and `args: ["--app={url}"]`.
+
+- `private` works in Chrome, Edge, Brave, Vivaldi and Firefox. If the browser can't open a private window, the link opens privately in another one, never in a normal window.
+- `args` are added to the browser's own `args`. `{url}` is replaced by the link; without it, the link goes at the end. `--app={url}` opens an app window in browsers based on Chromium.
 
 ### Redirect links
 

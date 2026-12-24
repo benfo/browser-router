@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -93,10 +94,14 @@ func rulesListCmd() *cobra.Command {
 				fmt.Println("No rules configured. All URLs go to the default browser.")
 				return nil
 			}
-			fmt.Printf("%-4s  %-35s  %-12s  %s\n", "#", "MATCH", "BROWSER", "PROFILE")
-			fmt.Printf("%-4s  %-35s  %-12s  %s\n", "---", "-----", "-------", "-------")
+			row := func(number, match, browser, profile, options string) {
+				line := fmt.Sprintf("%-4s  %-35s  %-12s  %-16s  %s", number, match, browser, profile, options)
+				fmt.Println(strings.TrimRight(line, " "))
+			}
+			row("#", "MATCH", "BROWSER", "PROFILE", "OPTIONS")
+			row("---", "-----", "-------", "-------", "-------")
 			for i, r := range cfg.Rules {
-				fmt.Printf("%-4d  %-35s  %-12s  %s\n", i+1, r.Match, r.Browser, r.Profile)
+				row(strconv.Itoa(i+1), r.Match, r.Browser, r.Profile, r.options().String())
 			}
 			fmt.Printf("\nDefault: %s", cfg.Default.Browser)
 			if cfg.Default.Profile != "" {
@@ -110,6 +115,8 @@ func rulesListCmd() *cobra.Command {
 
 func rulesAddCmd() *cobra.Command {
 	var match, browser, profile, description string
+	var private bool
+	var extraArgs []string
 	var position int
 
 	cmd := &cobra.Command{
@@ -118,7 +125,9 @@ func rulesAddCmd() *cobra.Command {
 		Example: `  browser-router rules add --match "*.google.com" --browser chrome
   browser-router rules add --match "outlook.com" --browser chrome --profile "Work"
   browser-router rules add --match "localhost:3000" --browser edge
-  browser-router rules add --match "regex:github\.com/myorg" --browser firefox`,
+  browser-router rules add --match "regex:github\.com/myorg" --browser firefox
+  browser-router rules add --match "bank.com" --browser edge --private
+  browser-router rules add --match "calendar.google.com" --browser chrome --arg "--app={url}"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if match == "" || browser == "" {
 				return fmt.Errorf("--match and --browser are required")
@@ -134,13 +143,16 @@ func rulesAddCmd() *cobra.Command {
 				Match:       match,
 				Browser:     browser,
 				Profile:     profile,
+				Private:     private,
+				Args:        extraArgs,
 			}
 			if err := validateRule(rule, cfg); err != nil {
 				return err
 			}
 
 			for _, r := range cfg.Rules {
-				if r.Match == match && r.Browser == browser && r.Profile == profile {
+				if r.Match == match && r.Browser == browser && r.Profile == profile &&
+					r.Private == private && slices.Equal(r.Args, extraArgs) {
 					fmt.Println("Rule already exists.")
 					return nil
 				}
@@ -161,6 +173,9 @@ func rulesAddCmd() *cobra.Command {
 			if profile != "" {
 				fmt.Printf(" (profile: %s)", profile)
 			}
+			if options := rule.options().String(); options != "" {
+				fmt.Printf(" [%s]", options)
+			}
 			fmt.Println()
 			warnUnknownProfile(browser, profile)
 			return nil
@@ -170,6 +185,8 @@ func rulesAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&match, "match", "", "URL pattern to match (required)")
 	cmd.Flags().StringVar(&browser, "browser", "", "Browser name to use (required)")
 	cmd.Flags().StringVar(&profile, "profile", "", "Browser profile name")
+	cmd.Flags().BoolVar(&private, "private", false, "Open in a private window")
+	cmd.Flags().StringArrayVar(&extraArgs, "arg", nil, "Extra browser argument, can be repeated ({url} is replaced by the link)")
 	cmd.Flags().StringVar(&description, "desc", "", "Human-readable description")
 	cmd.Flags().IntVar(&position, "position", 0, "Insert at position (1-based, default: append)")
 	return cmd

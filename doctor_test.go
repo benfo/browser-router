@@ -44,12 +44,13 @@ func TestCheckBrowsersAndRules(t *testing.T) {
 			{Match: "example.com", Browser: "b-used"},
 			{Match: "regex:[bad", Browser: "a-present"},
 			{Match: "example.org", Browser: "nosuchbrowser"},
+			{Match: "example.net", Browser: "a-present", Private: true},
 		},
 	}
 	if got, want := levels(checkBrowsers(cfg)), []checkLevel{checkOK, checkFail, checkWarn}; !reflect.DeepEqual(got, want) {
 		t.Errorf("browsers: got %v, want %v", got, want)
 	}
-	if got, want := levels(checkRules(cfg)), []checkLevel{checkOK, checkFail, checkFail, checkOK}; !reflect.DeepEqual(got, want) {
+	if got, want := levels(checkRules(cfg)), []checkLevel{checkOK, checkFail, checkFail, checkFail, checkOK}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rules: got %v, want %v", got, want)
 	}
 }

@@ -33,7 +33,7 @@ func TestOpenWithFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateConfig(t)
 			var tried []string
-			start := func(target BrowserTarget, _ string, _ *Config) error {
+			start := func(target BrowserTarget, _ launchOptions, _ string, _ *Config) error {
 				tried = append(tried, target.Browser)
 				for _, b := range tt.broken {
 					if b == target.Browser {
@@ -70,9 +70,29 @@ func TestOpenWithFallback(t *testing.T) {
 func TestRedirectLinkOpensUnchanged(t *testing.T) {
 	cfg := &Config{Default: BrowserTarget{Browser: "edge"}, Rules: []Rule{{Match: "github.com", Browser: "chrome"}}}
 	var opened string
-	start := func(_ BrowserTarget, rawURL string, _ *Config) error { opened = rawURL; return nil }
+	start := func(_ BrowserTarget, _ launchOptions, rawURL string, _ *Config) error { opened = rawURL; return nil }
 	target, _, err := openWithFallback(safeLink, cfg, start, nil)
 	if err != nil || target.Browser != "chrome" || opened != safeLink {
 		t.Errorf("opened %q in %q (%v)", opened, target.Browser, err)
+	}
+}
+
+func TestFallbackStaysPrivate(t *testing.T) {
+	isolateConfig(t)
+	args := []string{"--app={url}"}
+	cfg := &Config{
+		Default: BrowserTarget{Browser: "chrome"},
+		Rules:   []Rule{{Match: "example.com", Browser: "chrome", Private: true, Args: args}},
+	}
+	var got []launchOptions
+	start := func(_ BrowserTarget, options launchOptions, _ string, _ *Config) error {
+		got = append(got, options)
+		return errors.New("won't start")
+	}
+	installed := func() []knownBrowser { return []knownBrowser{known(t, "firefox")} }
+	openWithFallback("https://example.com", cfg, start, installed)
+	want := []launchOptions{{Private: true, Args: args}, {Private: true}, {Private: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

@@ -37,6 +37,7 @@ type rulePanel struct {
 
 	targets []BrowserTarget
 	target  int
+	private *bool // set once the user chooses; until then see newRule
 }
 
 func (m *uiModel) newPanel(mode panelMode, selected BrowserTarget) *rulePanel {
@@ -160,6 +161,15 @@ func (m *uiModel) sameTarget(a, b BrowserTarget) bool {
 	return a.Browser == b.Browser && okP && okQ && p == q
 }
 
+// ruleLabel is label for a rule's target, with its options.
+func (m *uiModel) ruleLabel(r Rule) string {
+	label := m.label(BrowserTarget{Browser: r.Browser, Profile: r.Profile})
+	if options := r.options().String(); options != "" {
+		label += " [" + printable(options) + "]"
+	}
+	return label
+}
+
 // label names a target the way the browser does.
 func (m *uiModel) label(t BrowserTarget) string {
 	name := t.Profile
@@ -188,6 +198,15 @@ func (m *uiModel) nowTarget(u *url.URL) BrowserTarget {
 	return target
 }
 
+// nowPrivate reports whether the panel's link opens in a private window now.
+func (m *uiModel) nowPrivate() bool {
+	if m.panel.given == nil {
+		return false
+	}
+	i := matchIndex(m.panel.given.String(), m.cfg)
+	return i >= 0 && m.cfg.Rules[i].Private
+}
+
 // ── update ────────────────────────────────────────────────────────────────────
 
 func (m *uiModel) updatePanel(msg tea.Msg) tea.Cmd {
@@ -202,6 +221,9 @@ func (m *uiModel) updatePanel(msg tea.Msg) tea.Cmd {
 			if p.mode != modeText || !m.useLink() {
 				m.savePanel()
 			}
+			return nil
+		case "ctrl+p":
+			m.togglePrivate()
 			return nil
 		case "up":
 			p.target = max(p.target-1, 0)
@@ -220,6 +242,8 @@ func (m *uiModel) updatePanel(msg tea.Msg) tea.Cmd {
 					p.stop = max(p.stop-1, 0)
 				case "right":
 					p.stop = min(p.stop+1, len(p.stops)-1)
+				case "p":
+					m.togglePrivate()
 				case "e":
 					p.mode = modeText
 					p.input.SetValue(p.stops[p.stop].pattern)
@@ -256,6 +280,15 @@ func (p *rulePanel) pattern() string {
 	return strings.TrimSpace(p.input.Value())
 }
 
+func (m *uiModel) togglePrivate() {
+	if m.panel.mode != modeDefault {
+		private := !m.newRule().Private
+		m.panel.private = &private
+	}
+}
+
+// newRule is the rule the panel would save. What the panel doesn't set comes from
+// the rule being edited or updated. A new rule starts as private as its link is now.
 func (m *uiModel) newRule() Rule {
 	p := m.panel
 	t := p.selected()
@@ -263,7 +296,19 @@ func (m *uiModel) newRule() Rule {
 	if old := (BrowserTarget{Browser: p.rule.Browser, Profile: p.rule.Profile}); p.edit >= 0 && m.sameTarget(t, old) {
 		t = old
 	}
-	return Rule{Description: p.rule.Description, Match: p.pattern(), Browser: t.Browser, Profile: t.Profile}
+	rule := p.rule
+	if p.edit < 0 {
+		if i := sameRule(m.cfg.Rules, p.pattern()); i >= 0 {
+			rule = m.cfg.Rules[i]
+		} else {
+			rule.Private = m.nowPrivate()
+		}
+	}
+	if p.private != nil {
+		rule.Private = *p.private
+	}
+	rule.Match, rule.Browser, rule.Profile = p.pattern(), t.Browser, t.Profile
+	return rule
 }
 
 // links are used to check the pattern: the given one, recent ones, and examples.
@@ -294,7 +339,7 @@ func (m *uiModel) savePanel() {
 		return
 	}
 
-	if p.edit < 0 && p.link != nil && m.sameTarget(target, m.nowTarget(p.given)) {
+	if p.edit < 0 && p.link != nil && m.sameTarget(target, m.nowTarget(p.given)) && m.newRule().Private == m.nowPrivate() {
 		m.fail(errors.New("it already opens there. Choose a different browser or profile to make a rule"))
 		return
 	}
@@ -306,7 +351,7 @@ func (m *uiModel) savePanel() {
 		}
 		return err
 	}) {
-		m.status = fmt.Sprintf("Saved rule #%d: %s → %s", plan.index+1, printable(rule.Match), m.label(target))
+		m.status = fmt.Sprintf("Saved rule #%d: %s → %s", plan.index+1, printable(rule.Match), m.ruleLabel(rule))
 		m.cursor[tabRules] = plan.index
 		m.panel = nil
 	}
@@ -319,13 +364,13 @@ func (m *uiModel) panelHelp() string {
 	case p.mode == modeDefault:
 		return "↑/↓ or number choose   enter save   esc cancel"
 	case p.mode == modeLink && p.edit >= 0:
-		return "←/→ slide   number open in   paste link   enter save   e by hand   esc cancel"
+		return "←/→ slide  1-9 open in  p private  paste link  enter save  e by hand  esc cancel"
 	case p.mode == modeLink:
-		return "←/→ slide   ↑/↓ or number open in   enter save   e by hand   esc close"
+		return "←/→ slide   ↑/↓ or 1-9 open in   p private   enter save   e by hand   esc close"
 	case isWebLink(p.input.Value()):
 		return "enter use this link   esc cancel"
 	}
-	return "↑/↓ open in   enter save   esc cancel"
+	return "↑/↓ open in   ctrl+p private   enter save   esc cancel"
 }
 
 func isWebLink(text string) bool {
@@ -359,14 +404,18 @@ func (m *uiModel) panelView(space int) []string {
 	if p.edit >= 0 {
 		old := BrowserTarget{Browser: p.rule.Browser, Profile: p.rule.Profile}
 		now = &old
-		head = append(head, "Was   "+printable(p.rule.Match)+" → "+m.label(old))
+		head = append(head, "Was   "+printable(p.rule.Match)+" → "+m.ruleLabel(p.rule))
 	}
 	if p.link != nil {
 		target := m.nowTarget(p.given)
 		if now == nil {
 			now = &target
 		}
-		head = append(head, "Now   "+m.label(target)+", "+m.reason(m.cfg, p.given.String()))
+		label := m.label(target)
+		if m.nowPrivate() {
+			label += " [private]"
+		}
+		head = append(head, "Now   "+label+", "+m.reason(m.cfg, p.given.String()))
 	}
 
 	plan, message := m.planLines()
@@ -431,8 +480,7 @@ func (m *uiModel) planLines() (*rulePlan, []string) {
 	case p.edit >= 0:
 		what += fmt.Sprintf("stays at #%d", plan.index+1)
 	case plan.replaced != nil:
-		old := BrowserTarget{Browser: plan.replaced.Browser, Profile: plan.replaced.Profile}
-		what += fmt.Sprintf("updates #%d, now %s", plan.index+1, m.label(old))
+		what += fmt.Sprintf("updates #%d, now %s", plan.index+1, m.ruleLabel(*plan.replaced))
 	case plan.index+1 < len(rules):
 		what += fmt.Sprintf("goes in at #%d, above %s", plan.index+1, printable(rules[plan.index+1].Match))
 	default:
@@ -474,6 +522,9 @@ func (m *uiModel) targetLines(space int, now *BrowserTarget) []string {
 		line := "  " + number + "  " + m.label(p.targets[i])
 		if p.targets[i].Profile == "" && len(m.profilesOf(p.targets[i].Browser)) > 0 {
 			line += " (last used profile)"
+		}
+		if i == p.target && p.mode != modeDefault && m.newRule().Private {
+			line += " [private]"
 		}
 		if i == p.target {
 			line = styleAccent.Render("▸ " + strings.TrimPrefix(line, "  "))

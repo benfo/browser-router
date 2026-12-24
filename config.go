@@ -17,11 +17,15 @@ type Config struct {
 }
 
 type Rule struct {
-	Description string `yaml:"description,omitempty"`
-	Match       string `yaml:"match"`
-	Browser     string `yaml:"browser"`
-	Profile     string `yaml:"profile,omitempty"`
+	Description string   `yaml:"description,omitempty"`
+	Match       string   `yaml:"match"`
+	Browser     string   `yaml:"browser"`
+	Profile     string   `yaml:"profile,omitempty"`
+	Private     bool     `yaml:"private,omitempty"`
+	Args        []string `yaml:"args,omitempty"` // {url} is replaced by the link
 }
+
+func (r Rule) options() launchOptions { return launchOptions{Private: r.Private, Args: r.Args} }
 
 type BrowserTarget struct {
 	Browser string `yaml:"browser"`

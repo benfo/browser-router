@@ -89,7 +89,7 @@ func TestBuildArgs(t *testing.T) {
 		{BrowserTarget{"chrome", ""}, []string{"--x", u}},
 	}
 	for _, tt := range tests {
-		if got := buildArgs(tt.target, u, BrowserDef{Args: []string{"--x"}}); !reflect.DeepEqual(got, tt.want) {
+		if got := buildArgs(tt.target, launchOptions{}, u, BrowserDef{Args: []string{"--x"}}); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("buildArgs(%v) = %q, want %q", tt.target, got, tt.want)
 		}
 	}

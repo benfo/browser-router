@@ -21,6 +21,7 @@ type knownBrowser struct {
 	ConfigKey   string // matches key in config Browsers map
 	Label       string
 	ProfileType string // "chromium" or "firefox"
+	PrivateFlag string // opens the link that follows it in a private window
 	ExeWin      string
 	ExeMac      string
 	ExeLin      string
@@ -36,6 +37,7 @@ var knownBrowsers = []knownBrowser{
 		ConfigKey:   "chrome",
 		Label:       "Google Chrome",
 		ProfileType: "chromium",
+		PrivateFlag: `--incognito`,
 		ExeWin:      `C:\Program Files\Google\Chrome\Application\chrome.exe`,
 		ExeMac:      `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
 		ExeLin:      `google-chrome`,
@@ -47,6 +49,7 @@ var knownBrowsers = []knownBrowser{
 		ConfigKey:   "edge",
 		Label:       "Microsoft Edge",
 		ProfileType: "chromium",
+		PrivateFlag: `--inprivate`,
 		ExeWin:      `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
 		ExeMac:      `/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge`,
 		ExeLin:      `microsoft-edge`,
@@ -58,6 +61,7 @@ var knownBrowsers = []knownBrowser{
 		ConfigKey:   "brave",
 		Label:       "Brave",
 		ProfileType: "chromium",
+		PrivateFlag: `--incognito`,
 		ExeWin:      `C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe`,
 		ExeMac:      `/Applications/Brave Browser.app/Contents/MacOS/Brave Browser`,
 		ExeLin:      `brave-browser`,
@@ -69,6 +73,7 @@ var knownBrowsers = []knownBrowser{
 		ConfigKey:   "vivaldi",
 		Label:       "Vivaldi",
 		ProfileType: "chromium",
+		PrivateFlag: `--incognito`,
 		ExeWin:      `C:\Program Files\Vivaldi\Application\vivaldi.exe`,
 		ExeMac:      `/Applications/Vivaldi.app/Contents/MacOS/Vivaldi`,
 		ExeLin:      `vivaldi`,
@@ -80,6 +85,7 @@ var knownBrowsers = []knownBrowser{
 		ConfigKey:   "firefox",
 		Label:       "Firefox",
 		ProfileType: "firefox",
+		PrivateFlag: `-private-window`,
 		ExeWin:      `C:\Program Files\Mozilla Firefox\firefox.exe`,
 		ExeMac:      `/Applications/Firefox.app/Contents/MacOS/firefox`,
 		ExeLin:      `firefox`,

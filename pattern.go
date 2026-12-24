@@ -62,6 +62,11 @@ type rulePlan struct {
 	replaced *Rule // the rule this one updates, if any
 }
 
+// sameRule returns the index of the rule with an equivalent pattern, or -1.
+func sameRule(rules []Rule, pattern string) int {
+	return slices.IndexFunc(rules, func(r Rule) bool { return samePattern(r.Match, pattern) })
+}
+
 // planRule works out the config that saving rule would produce. edit is the
 // index of the rule being edited, or -1. Links are used to see whether regexes,
 // which can't be compared, overlap.
@@ -71,7 +76,7 @@ func planRule(cfg *Config, rule Rule, edit int, links []string) (rulePlan, error
 	}
 	next := *cfg
 	next.Rules = slices.Clone(cfg.Rules)
-	same := slices.IndexFunc(cfg.Rules, func(r Rule) bool { return samePattern(r.Match, rule.Match) })
+	same := sameRule(cfg.Rules, rule.Match)
 
 	switch {
 	case edit >= 0 && same >= 0 && same != edit && !samePattern(cfg.Rules[edit].Match, rule.Match):
@@ -80,7 +85,6 @@ func planRule(cfg *Config, rule Rule, edit int, links []string) (rulePlan, error
 		next.Rules[edit] = rule
 		return rulePlan{&next, edit, &cfg.Rules[edit]}, nil
 	case same >= 0:
-		rule.Description = cfg.Rules[same].Description
 		next.Rules[same] = rule
 		return rulePlan{&next, same, &cfg.Rules[same]}, nil
 	}

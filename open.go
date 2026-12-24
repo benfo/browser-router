@@ -10,7 +10,7 @@ import (
 
 const maxLogSize = 1 << 20
 
-type launchFunc func(target BrowserTarget, rawURL string, cfg *Config) error
+type launchFunc func(target BrowserTarget, options launchOptions, rawURL string, cfg *Config) error
 
 // openURL routes a URL and launches the browser. A broken config or a browser
 // that won't start must not swallow the link, so it falls back to the default
@@ -45,17 +45,25 @@ func openURL(rawURL string) error {
 
 // openWithFallback returns the target that was actually launched, and the rule
 // that chose it (empty for a fallback). cfg is nil when it could not be loaded.
+// A fallback keeps the link private if the rule asked for that, but drops the
+// rule's arguments, as they were meant for another browser.
 func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed func() []knownBrowser) (BrowserTarget, string, error) {
+	var fallback launchOptions
 	if cfg != nil {
 		target, rule := route(rawURL, cfg)
-		err := start(target, rawURL, cfg)
+		var options launchOptions
+		if i := matchIndex(rawURL, cfg); i >= 0 {
+			options = cfg.Rules[i].options()
+			fallback.Private = options.Private
+		}
+		err := start(target, options, rawURL, cfg)
 		if err == nil {
 			return target, rule, nil
 		}
 		logError(fmt.Errorf("launch %q: %w", target.Browser, err))
 
-		if target != cfg.Default {
-			err := start(cfg.Default, rawURL, cfg)
+		if target != cfg.Default || len(options.Args) > 0 {
+			err := start(cfg.Default, fallback, rawURL, cfg)
 			if err == nil {
 				return cfg.Default, "", nil
 			}
@@ -66,7 +74,7 @@ func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed fu
 	for _, kb := range installed() {
 		target := BrowserTarget{Browser: kb.ConfigKey}
 		detected := &Config{Browsers: map[string]BrowserDef{kb.ConfigKey: kb.def()}}
-		err := start(target, rawURL, detected)
+		err := start(target, fallback, rawURL, detected)
 		if err == nil {
 			return target, "", nil
 		}

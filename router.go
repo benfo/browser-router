@@ -191,7 +191,10 @@ func validateRule(rule Rule, cfg *Config) error {
 	if err := validatePattern(rule.Match); err != nil {
 		return err
 	}
-	return validateBrowser(rule.Browser, cfg)
+	if err := validateBrowser(rule.Browser, cfg); err != nil {
+		return err
+	}
+	return rule.options().check(rule.Browser)
 }
 
 func testURL(rawURL string, cfg *Config) {
@@ -208,6 +211,13 @@ func testURL(rawURL string, cfg *Config) {
 	}
 	if rule != "" {
 		fmt.Printf("Rule:    %s\n", rule)
+		options := cfg.Rules[matchIndex(rawURL, cfg)].options()
+		if text := options.String(); text != "" {
+			fmt.Printf("Options: %s\n", text)
+		}
+		if err := options.check(target.Browser); err != nil {
+			fmt.Printf("Problem: %v, so another browser is used\n", err)
+		}
 	} else {
 		fmt.Printf("Rule:    (none — using default)\n")
 	}

@@ -107,7 +107,7 @@ func checkBrowsers(cfg *Config) []check {
 }
 
 func checkRules(cfg *Config) []check {
-	target := func(label, browser, profile string, err error) check {
+	target := func(label, browser, profile string, options launchOptions, err error) check {
 		if err != nil {
 			return check{checkFail, fmt.Sprintf("%s: %v", label, err)}
 		}
@@ -117,14 +117,17 @@ func checkRules(cfg *Config) []check {
 		if profile != "" {
 			browser += " / " + profile
 		}
+		if text := options.String(); text != "" {
+			browser += " [" + text + "]"
+		}
 		return check{checkOK, label + " → " + browser}
 	}
 
 	var checks []check
 	for i, r := range cfg.Rules {
-		checks = append(checks, target(fmt.Sprintf("#%d %s", i+1, r.Match), r.Browser, r.Profile, validateRule(r, cfg)))
+		checks = append(checks, target(fmt.Sprintf("#%d %s", i+1, r.Match), r.Browser, r.Profile, r.options(), validateRule(r, cfg)))
 	}
-	return append(checks, target("everything else", cfg.Default.Browser, cfg.Default.Profile, validateBrowser(cfg.Default.Browser, cfg)))
+	return append(checks, target("everything else", cfg.Default.Browser, cfg.Default.Profile, launchOptions{}, validateBrowser(cfg.Default.Browser, cfg)))
 }
 
 func lastLogEntry() string {

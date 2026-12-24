@@ -452,6 +452,9 @@ func (m *uiModel) ruleRows() []string {
 		if by := blockedBy(m.cfg.Rules, i); by >= 0 {
 			row += fmt.Sprintf("  never runs: see #%d", by+1)
 		}
+		if options := r.options().String(); options != "" {
+			row += "  " + printable(options)
+		}
 		rows = append(rows, row)
 	}
 	return append(rows, fmt.Sprintf("     %s  %s", pad("(everything else)", width), m.label(m.cfg.Default)))

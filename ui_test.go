@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func wantRules(t *testing.T, want ...Rule) {
 		t.Fatalf("saved rules = %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("rule %d = %+v, want %+v", i+1, got[i], want[i])
 		}
 	}
@@ -419,4 +420,81 @@ func TestUIRedirectLinkUsesTheAddressInside(t *testing.T) {
 	press(m, "1")
 	paste(m, safeLink)
 	wantScreen(t, m, "Now   edge, because of rule #2 github.com/myorg")
+}
+
+func TestUITogglesPrivate(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "a.com", Browser: "edge"})
+	toggle := func() { m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }
+
+	paste(m, "https://a.com/x") // only private changes, not the browser
+	press(m, "p")
+	wantScreen(t, m, "edge [private]")
+	press(m, "enter")
+	private := Rule{Match: "a.com", Browser: "edge", Private: true}
+	wantRules(t, private)
+
+	paste(m, "https://a.com/x") // a narrower rule starts out private too
+	wantScreen(t, m, "Now   edge [private], because")
+	press(m, "right", "enter")
+	if m.panel == nil {
+		t.Error("saved a rule that changes nothing")
+	}
+	press(m, "p", "enter")
+	wantRules(t, Rule{Match: "a.com/x", Browser: "edge"}, private)
+
+	press(m, "down", "e", "p", "enter") // off again
+	private.Private = false
+	wantRules(t, Rule{Match: "a.com/x", Browser: "edge"}, private)
+
+	press(m, "a", "p.com") // p is typed here
+	toggle()
+	press(m, "enter")
+	wantRules(t, Rule{Match: "a.com/x", Browser: "edge"}, private, Rule{Match: "p.com", Browser: "chrome", Private: true})
+
+	m.openDefault(m.cfg.Default)
+	press(m, "p")
+	toggle()
+	if m.panel.private != nil || strings.Contains(screen(m), "[private]") {
+		t.Error("the default browser was made private")
+	}
+}
+
+func TestUIPrivateCanBeTurnedOffForUnsupportedBrowser(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "a.com", Browser: "chrome", Private: true})
+	m.cfg.Browsers["custom"] = BrowserDef{Windows: "x", Darwin: "x", Linux: "x"}
+	m.cfg.Rules = append(m.cfg.Rules, Rule{Match: "b.com", Browser: "custom"}) // so it is offered
+	if err := saveConfig(m.cfg); err != nil {
+		t.Fatal(err)
+	}
+	m.setConfig(m.cfg)
+	press(m, "e")
+	m.panel.selectTarget(m, BrowserTarget{Browser: "custom"})
+	wantScreen(t, m, "don't know how to open a private window")
+	press(m, "p", "enter")
+	wantRules(t, Rule{Match: "a.com", Browser: "custom"}, Rule{Match: "b.com", Browser: "custom"})
+}
+
+func TestUIKeepsRuleOptions(t *testing.T) {
+	rule := Rule{Match: "a.com", Browser: "chrome", Profile: "Work", Private: true, Args: []string{"--app={url}"}}
+	m := newTestUI(t, rule)
+	wantScreen(t, m, "private --app={url}")
+	press(m, "e")
+	wantScreen(t, m, "chrome / Work [private --app={url}]")
+	press(m, "4", "enter")
+	rule.Browser, rule.Profile = "edge", ""
+	wantRules(t, rule)
+
+	paste(m, "https://a.com/x") // updates the same rule
+	press(m, "1", "enter")
+	rule.Browser, rule.Profile = "chrome", "Personal"
+	wantRules(t, rule)
+
+	press(m, "e", "5") // firefox can't do this
+	wantScreen(t, m, "firefox can't combine private with {url}")
+	press(m, "enter", "esc")
+	wantRules(t, rule)
+
+	paste(m, "https://b.com") // options don't leak into other rules
+	press(m, "4", "enter")
+	wantRules(t, rule, Rule{Match: "b.com", Browser: "edge"})
 }
