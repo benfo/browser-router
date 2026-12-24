@@ -85,3 +85,22 @@ func TestRouteFirstMatchWins(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateRule(t *testing.T) {
+	cfg := defaultConfig()
+	valid := []string{"example.com", "*.example.com", "localhost:3000", "[::1]:3000", "github.com/myorg", `regex:^https://.*\.dev/`}
+	for _, p := range valid {
+		if err := validateRule(Rule{Match: p, Browser: "chrome"}, cfg); err != nil {
+			t.Errorf("%q rejected: %v", p, err)
+		}
+	}
+	invalid := []string{"", "*", "*.", "/path", "regex:", "regex:[bad", "https://example.com", "exam*ple.com", "example.com/*", "example.com/?q=1", "my host"}
+	for _, p := range invalid {
+		if err := validateRule(Rule{Match: p, Browser: "chrome"}, cfg); err == nil {
+			t.Errorf("%q accepted", p)
+		}
+	}
+	if err := validateRule(Rule{Match: "example.com", Browser: "nosuchbrowser"}, cfg); err == nil {
+		t.Error("unknown browser accepted")
+	}
+}

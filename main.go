@@ -139,18 +139,21 @@ func rulesAddCmd() *cobra.Command {
 				return err
 			}
 
-			for _, r := range cfg.Rules {
-				if r.Match == match && r.Browser == browser && r.Profile == profile {
-					fmt.Println("Rule already exists.")
-					return nil
-				}
-			}
-
 			rule := Rule{
 				Description: description,
 				Match:       match,
 				Browser:     browser,
 				Profile:     profile,
+			}
+			if err := validateRule(rule, cfg); err != nil {
+				return err
+			}
+
+			for _, r := range cfg.Rules {
+				if r.Match == match && r.Browser == browser && r.Profile == profile {
+					fmt.Println("Rule already exists.")
+					return nil
+				}
 			}
 
 			if position > 0 && position <= len(cfg.Rules)+1 {
@@ -276,7 +279,6 @@ func browsersListCmd() *cobra.Command {
 	}
 }
 
-
 func browsersSetDefaultCmd() *cobra.Command {
 	var profile string
 
@@ -287,6 +289,9 @@ func browsersSetDefaultCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig()
 			if err != nil {
+				return err
+			}
+			if err := validateBrowser(args[0], cfg); err != nil {
 				return err
 			}
 			cfg.Default = BrowserTarget{Browser: args[0], Profile: profile}

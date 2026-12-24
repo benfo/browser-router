@@ -16,7 +16,7 @@ func TestSuggestPatterns(t *testing.T) {
 	}
 }
 
-// Every suggestion must match the URL it came from.
+// Every suggestion must be a valid rule that matches the URL it came from.
 func TestSuggestedPatternsMatch(t *testing.T) {
 	for _, raw := range []string{
 		"https://github.com/myorg/repo",
@@ -30,6 +30,9 @@ func TestSuggestedPatternsMatch(t *testing.T) {
 	} {
 		u := mustParse(t, raw)
 		for _, p := range suggestPatterns(u) {
+			if err := validatePattern(p); err != nil {
+				t.Errorf("%s: suggestion %q is invalid: %v", raw, p, err)
+			}
 			if !matchRule(p, u) {
 				t.Errorf("%s: suggestion %q does not match", raw, p)
 			}

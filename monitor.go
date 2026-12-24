@@ -177,6 +177,13 @@ func createRuleInteractive(e monitorEvent, inputCh <-chan string) {
 		return
 	}
 
+	rule := Rule{Match: pattern, Browser: browserInput, Profile: profileInput}
+	if err := validateRule(rule, cfg); err != nil {
+		fmt.Printf("Rule not added: %v\n", err)
+		fmt.Println(strings.Repeat("─", 60))
+		return
+	}
+
 	for _, r := range cfg.Rules {
 		if r.Match == pattern && r.Browser == browserInput && r.Profile == profileInput {
 			fmt.Println("Rule already exists.")
@@ -186,7 +193,6 @@ func createRuleInteractive(e monitorEvent, inputCh <-chan string) {
 	}
 
 	// Prepend so the new rule takes priority over existing ones
-	rule := Rule{Match: pattern, Browser: browserInput, Profile: profileInput}
 	cfg.Rules = append([]Rule{rule}, cfg.Rules...)
 
 	if err := saveConfig(cfg); err != nil {
@@ -230,7 +236,9 @@ func suggestPatterns(u *url.URL) []string {
 	if path != "" {
 		segments := strings.SplitN(path, "/", 2)
 		if segments[0] != "" {
-			out = append(out, host+"/"+segments[0])
+			if p := host + "/" + segments[0]; validatePattern(p) == nil {
+				out = append(out, p)
+			}
 		}
 	}
 

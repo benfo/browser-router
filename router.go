@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -71,6 +73,52 @@ func matchPath(pattern, path string) bool {
 	pattern = strings.Trim(pattern, "/")
 	path = strings.TrimPrefix(path, "/")
 	return pattern == "" || path == pattern || strings.HasPrefix(path, pattern+"/")
+}
+
+// validatePattern rejects patterns that matchRule could never match.
+func validatePattern(pattern string) error {
+	if expr, ok := strings.CutPrefix(pattern, "regex:"); ok {
+		if expr == "" {
+			return errors.New("regex pattern is empty")
+		}
+		if _, err := regexp.Compile(expr); err != nil {
+			return fmt.Errorf("invalid regex: %w", err)
+		}
+		return nil
+	}
+
+	if strings.Contains(pattern, "://") {
+		return fmt.Errorf("invalid pattern %q: leave off the scheme, e.g. example.com/path", pattern)
+	}
+	rest := strings.TrimPrefix(pattern, "*.")
+	host, _, _ := strings.Cut(rest, "/")
+	if host == "" {
+		return fmt.Errorf("invalid pattern %q: a hostname is required", pattern)
+	}
+	if strings.ContainsAny(rest, "*?#") || strings.ContainsAny(host, " \t\\") {
+		return fmt.Errorf("invalid pattern %q: only a leading *. wildcard is supported, use regex: for anything else", pattern)
+	}
+	return nil
+}
+
+func validateBrowser(name string, cfg *Config) error {
+	if _, ok := cfg.Browsers[name]; ok {
+		return nil
+	}
+	names := make([]string, 0, len(cfg.Browsers))
+	for n := range cfg.Browsers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return fmt.Errorf("unknown browser %q (configured: %s) — add installed browsers with: browser-router browsers detect --add all",
+		name, strings.Join(names, ", "))
+}
+
+func validateRule(rule Rule, cfg *Config) error {
+	if err := validatePattern(rule.Match); err != nil {
+		return err
+	}
+	return validateBrowser(rule.Browser, cfg)
 }
 
 func testURL(rawURL string, cfg *Config) {
