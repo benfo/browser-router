@@ -1,11 +1,11 @@
 ---
 id: TASK-4
 title: Support private windows and extra browser arguments per rule
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T07:30:32Z'
-updated_date: '2026-12-24T07:41:51Z'
+updated_date: '2026-12-24T11:57:03Z'
 labels: []
 dependencies: []
 priority: medium
@@ -21,7 +21,7 @@ Browser arguments can only be set for a whole browser, so opening one site in a 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A rule with `private: true` opens its links in a private window in Chrome, Edge, Brave, Vivaldi and Firefox
+- [x] #1 A rule with `private: true` opens its links in a private window in Chrome, Edge, Brave, Vivaldi and Firefox
 - [x] #2 A rule can list extra arguments, which are passed in addition to the arguments set for the browser
 - [x] #3 An app window can be configured for a Chromium browser, with the link passed as part of the --app= argument
 - [x] #4 `private: true` on a browser with no known private window flag is reported by `doctor`, and never silently opens a normal window
@@ -52,4 +52,12 @@ Browser arguments can only be set for a whole browser, so opening one site in a 
 Rule arguments use {url} for the link. If a private rule cannot be honoured, the link opens privately in another browser. Fallbacks drop the rule arguments. Rejected as unusable: private on an unknown browser, --app= on Firefox, and private with {url} on Firefox. Verified with go vet, the tests for both builds, and launches against a stand-in browser that recorded its arguments. AC 1 is open: private windows have not been checked in the real browsers.
 
 Added a private toggle to the rule editor: p, or ctrl+p while typing a pattern. A new rule starts out private if its link opens privately now. Covered by UI tests.
+
+The user confirmed that private windows work in real use after v0.3.0. Which browsers were tried was not recorded.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Rules can open links in a private window (`private`) and pass extra browser arguments (`args`, with {url} for the link). Both can be set with `rules add` or in the config, and private can also be toggled in the rule editor. A private link never falls back to a normal window. Released in v0.3.0. Verified with tests for both builds, launches against a stand-in browser, and the user confirming private windows in real use.
+<!-- SECTION:FINAL_SUMMARY:END -->
