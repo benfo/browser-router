@@ -83,40 +83,129 @@ var (
 	ruleB = Rule{Match: "b.com", Browser: "edge"}
 )
 
-func TestUIAddRule(t *testing.T) {
-	m := newTestUI(t, ruleA)
-	press(m, "a", "q.com/jk", "down", "down", "right", "right", "enter")
-	if m.form != nil {
-		t.Fatalf("form still open: %s", m.status)
-	}
-	// q, j and k are typed, not treated as shortcuts
-	wantRules(t, ruleA, Rule{Match: "q.com/jk", Browser: "chrome", Profile: "Work"})
-	if m.cursor[tabRules] != 1 {
-		t.Errorf("cursor = %d, want the new rule", m.cursor[tabRules])
+func paste(m *uiModel, text string) { m.Update(tea.PasteMsg{Content: text}) }
+
+func screen(m *uiModel) string { return ansi.Strip(m.render()) }
+
+func wantScreen(t *testing.T, m *uiModel, texts ...string) {
+	t.Helper()
+	for _, text := range texts {
+		if !strings.Contains(screen(m), text) {
+			t.Errorf("%q is not on screen:\n%s", text, screen(m))
+		}
 	}
 }
 
-func TestUIRejectsInvalidRule(t *testing.T) {
+// Targets, in order: chrome Personal, chrome Work, chrome (the default), edge, firefox dev.
+
+func TestUIPasteSlideNumberEnter(t *testing.T) {
+	m := newTestUI(t, ruleA, Rule{Match: "github.com", Browser: "edge"})
+	paste(m, " https://github.com/myorg/repo/pull/7?x=1\n")
+	wantScreen(t, m, "Now   edge, because of rule #2 github.com", "updates #2, now edge")
+	press(m, "right")
+	wantScreen(t, m, "goes in at #2, above github.com", "github.com/something-else", "stays in edge")
+	press(m, "2", "enter")
+	wantRules(t, ruleA, Rule{Match: "github.com/myorg", Browser: "chrome", Profile: "Work"}, Rule{Match: "github.com", Browser: "edge"})
+	if m.panel != nil || m.cursor[tabRules] != 1 {
+		t.Errorf("panel open = %v, cursor = %d", m.panel != nil, m.cursor[tabRules])
+	}
+}
+
+func TestUICheckingALinkChangesNothing(t *testing.T) {
 	m := newTestUI(t, ruleA)
-	for _, pattern := range []string{"", "regex:[bad", "a.com"} {
-		press(m, "a", pattern, "enter")
-		if m.form == nil || !m.statusBad {
+	paste(m, "https://a.com/x")
+	wantScreen(t, m, "Now   chrome / Work, because of rule #1 a.com")
+	press(m, "enter")
+	if m.panel == nil || !m.statusBad {
+		t.Error("saved without choosing a different target")
+	}
+	press(m, "esc")
+	wantRules(t, ruleA)
+}
+
+func TestUISlideStopsAtTheEnds(t *testing.T) {
+	m := newTestUI(t)
+	paste(m, "https://docs.google.com/document")
+	press(m, "left", "left", "left")
+	if got := m.panel.pattern(); got != "*.google.com" {
+		t.Errorf("widest = %q", got)
+	}
+	press(m, "right", "right", "right", "right", "right")
+	if got := m.panel.pattern(); got != "docs.google.com/document" {
+		t.Errorf("narrowest = %q", got)
+	}
+}
+
+func TestUIUpdatesExistingRule(t *testing.T) {
+	m := newTestUI(t, ruleA, ruleB)
+	paste(m, "https://a.com/x")
+	press(m, "4", "enter")
+	wantRules(t, Rule{Match: "a.com", Browser: "edge", Description: "keep me"}, ruleB)
+}
+
+func TestUIWarnsWhenAMoreSpecificRuleWins(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "github.com/myorg", Browser: "firefox", Profile: "dev"})
+	paste(m, "https://github.com/myorg/x")
+	wantScreen(t, m, "This link would still open in firefox / dev, because of rule #1 github.com/myorg")
+}
+
+func TestUITypedLink(t *testing.T) {
+	m := newTestUI(t)
+	press(m, "a", "https://q.com/jk")
+	wantScreen(t, m, "Press enter to choose how much of it to match")
+	press(m, "enter", "right", "4", "enter")
+	wantRules(t, Rule{Match: "q.com/jk", Browser: "edge"})
+}
+
+func TestUITypedPattern(t *testing.T) {
+	m := newTestUI(t, ruleA)
+	// q, j, k and digits are typed, not treated as shortcuts
+	press(m, "a", "q1.com/jk", "up", "enter")
+	wantRules(t, ruleA, Rule{Match: "q1.com/jk", Browser: "chrome", Profile: "Work"})
+}
+
+func TestUIShowsMistakesWhileTyping(t *testing.T) {
+	m := newTestUI(t, ruleA)
+	for pattern, message := range map[string]string{"regex:[bad": "invalid regex", "exam*ple.com": "only a leading *. wildcard"} {
+		press(m, "a", pattern)
+		wantScreen(t, m, message)
+		press(m, "enter")
+		if m.panel == nil {
 			t.Errorf("%q was accepted", pattern)
 		}
 		press(m, "esc")
 	}
+	press(m, "a", "enter", "esc")
 	wantRules(t, ruleA)
 }
 
-func TestUIEditKeepsOtherFields(t *testing.T) {
+func TestUIEditPatternByHand(t *testing.T) {
+	m := newTestUI(t)
+	paste(m, "https://github.com/myorg/x")
+	press(m, "right", "e", "2")
+	wantScreen(t, m, "github.com/myorg2", "✗ github.com/myorg/x")
+	press(m, "up", "enter")
+	wantRules(t, Rule{Match: "github.com/myorg2", Browser: "chrome", Profile: "Work"})
+}
+
+func TestUIEditRule(t *testing.T) {
 	m := newTestUI(t, ruleA, ruleB)
 	press(m, "e", "enter")
-	wantRules(t, ruleA, ruleB) // unchanged, including the profile's spelling
+	wantRules(t, ruleA, ruleB) // unchanged
 
 	press(m, "e", "x", "enter")
 	edited := ruleA
 	edited.Match = "a.comx"
 	wantRules(t, edited, ruleB)
+}
+
+func TestUIMarksRulesThatNeverRun(t *testing.T) {
+	m := newTestUI(t, Rule{Match: "github.com/x", Browser: "edge"}, Rule{Match: "github.com", Browser: "chrome"})
+	if strings.Contains(screen(m), "never runs") {
+		t.Error("marked before anything was wrong")
+	}
+	press(m, "J")
+	wantScreen(t, m, "never runs: see #1")
 }
 
 func TestUIKeepsUnknownProfile(t *testing.T) {
@@ -145,7 +234,7 @@ func TestUIMoveAndDelete(t *testing.T) {
 
 func TestUISetDefault(t *testing.T) {
 	m := newTestUI(t)
-	press(m, "enter", "right", "right", "down", "right", "enter")
+	press(m, "enter", "5", "enter")
 	want := BrowserTarget{Browser: "firefox", Profile: "dev"}
 	if cfg, _ := loadConfig(); cfg.Default != want {
 		t.Errorf("default = %+v, want %+v (%s)", cfg.Default, want, m.status)
@@ -175,8 +264,8 @@ func TestUIActivityCreatesRule(t *testing.T) {
 	press(m, "2")
 	press(m, "enter") // nothing to select yet
 	m.Update(monitorEvent{URL: "https://docs.example.com/team/x", Browser: "chrome", Profile: "Default"})
-	press(m, "enter", "right", "enter") // second suggestion
-	wantRules(t, Rule{Match: "*.example.com", Browser: "chrome", Profile: "Default"}, ruleA)
+	press(m, "enter", "left", "4", "enter")
+	wantRules(t, ruleA, Rule{Match: "*.example.com", Browser: "edge"})
 }
 
 func TestUIActivityKeepsSelection(t *testing.T) {
@@ -198,23 +287,6 @@ func TestUIActivityKeepsSelection(t *testing.T) {
 	}
 }
 
-func TestUITestLink(t *testing.T) {
-	m := newTestUI(t, ruleA, ruleB)
-	press(m, "t", "b.com/x")
-	if row, _ := m.tested(); row != 1 {
-		t.Errorf("matched row %d, want 1", row)
-	}
-	press(m, "y")
-	if !strings.Contains(m.render(), "Rule #2 opens it in edge") {
-		t.Error("result is not shown")
-	}
-	press(m, "esc", "t", "https://other.com")
-	if row, _ := m.tested(); row != 2 {
-		t.Errorf("matched row %d, want the default", row)
-	}
-	wantRules(t, ruleA, ruleB)
-}
-
 func TestUIRenderFitsScreen(t *testing.T) {
 	var rules []Rule
 	for range 60 {
@@ -225,7 +297,7 @@ func TestUIRenderFitsScreen(t *testing.T) {
 
 	for _, size := range [][2]int{{80, 24}, {40, 10}, {200, 50}, {10, 4}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		for _, keys := range [][]string{{"1"}, {"G"}, {"d"}, {"n", "a"}, {"esc", "t"}, {"esc", "2"}, {"enter"}, {"esc", "3"}} {
+		for _, keys := range [][]string{{"1"}, {"G"}, {"d"}, {"n", "a"}, {"regex:x"}, {"esc", "e"}, {"esc", "2"}, {"enter"}, {"right", "right"}, {"esc", "3"}, {"enter"}, {"esc", "1", "enter"}} {
 			press(m, keys...)
 			out := m.render()
 			lines := strings.Split(out, "\n")

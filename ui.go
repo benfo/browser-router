@@ -6,10 +6,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -56,8 +56,7 @@ type uiModel struct {
 	browsers   []browserRow
 	profiles   map[string][]BrowserProfile // cache, filled on first use
 
-	form     *ruleForm
-	tester   *textinput.Model
+	panel    *rulePanel
 	deleting bool
 
 	status    string
@@ -143,10 +142,8 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.status = ""
 		switch {
-		case m.form != nil:
-			return m, m.updateForm(msg)
-		case m.tester != nil:
-			return m, m.updateTester(msg)
+		case m.panel != nil:
+			return m, m.updatePanel(msg)
 		case m.deleting:
 			m.deleting = false
 			if msg.String() == "y" {
@@ -158,11 +155,11 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Pastes and cursor blinks
-	if m.form != nil {
-		return m, m.form.update(msg)
+	if m.panel != nil {
+		return m, m.updatePanel(msg)
 	}
-	if m.tester != nil {
-		return m, m.updateTester(msg)
+	if paste, ok := msg.(tea.PasteMsg); ok && m.tab == tabRules && !m.deleting {
+		return m, m.openPanel(paste.Content)
 	}
 	return m, nil
 }
@@ -218,39 +215,21 @@ func (m *uiModel) updateRules(key string) tea.Cmd {
 	onRule := i < len(m.cfg.Rules)
 	switch key {
 	case "a":
-		return m.openForm(newRuleForm(formAdd, Rule{Browser: m.cfg.Default.Browser}, nil, m.cfg, m.profilesOf))
+		return m.openPanel("")
 	case "e", "enter":
 		if !onRule {
-			return m.editDefault(m.cfg.Default)
+			m.openDefault(m.cfg.Default)
+			return nil
 		}
-		f := newRuleForm(formEdit, m.cfg.Rules[i], nil, m.cfg, m.profilesOf)
-		f.index = i
-		return m.openForm(f)
+		return m.openEdit(i)
 	case "d", "delete":
 		m.deleting = onRule
 	case "J", "shift+down":
 		m.moveRule(1)
 	case "K", "shift+up":
 		m.moveRule(-1)
-	case "t":
-		input := textinput.New()
-		input.Prompt = ""
-		input.Placeholder = "paste a link"
-		input.SetWidth(max(m.width-12, 20))
-		m.tester = &input
-		return m.tester.Focus()
 	}
 	return nil
-}
-
-func (m *uiModel) openForm(f *ruleForm) tea.Cmd {
-	m.form = f
-	return f.moveFocus(0)
-}
-
-func (m *uiModel) editDefault(target BrowserTarget) tea.Cmd {
-	rule := Rule{Browser: target.Browser, Profile: target.Profile}
-	return m.openForm(newRuleForm(formDefault, rule, nil, m.cfg, m.profilesOf))
 }
 
 func (m *uiModel) ruleFromEvent() tea.Cmd {
@@ -258,12 +237,11 @@ func (m *uiModel) ruleFromEvent() tea.Cmd {
 		return nil
 	}
 	e := m.events[m.cursor[tabActivity]]
-	suggestions := suggestionsFor(e.URL)
-	if len(suggestions) == 0 {
+	if !isWebLink(e.URL) {
 		m.fail(errors.New("no rule can be created for this link"))
 		return nil
 	}
-	return m.openForm(newRuleForm(formPrepend, Rule{Browser: e.Browser, Profile: e.Profile}, suggestions, m.cfg, m.profilesOf))
+	return m.openPanel(e.URL)
 }
 
 // chooseBrowser makes a configured browser the default, or adds a detected one.
@@ -273,11 +251,17 @@ func (m *uiModel) chooseBrowser() tea.Cmd {
 	}
 	row := m.browsers[m.cursor[tabBrowsers]]
 	if row.configured {
-		target := BrowserTarget{Browser: row.name}
-		if row.name == m.cfg.Default.Browser {
-			target = m.cfg.Default
+		m.openDefault(m.cfg.Default)
+		if row.name != m.cfg.Default.Browser {
+			i := slices.IndexFunc(m.panel.targets, func(t BrowserTarget) bool { return t.Browser == row.name })
+			if i < 0 {
+				m.panel = nil
+				m.fail(fmt.Errorf("%s is not installed", row.name))
+				return nil
+			}
+			m.panel.target = i
 		}
-		return m.editDefault(target)
+		return nil
 	}
 	m.change("Added "+row.name, func(cfg *Config) error {
 		kb, _ := findKnownBrowser(row.name)
@@ -285,33 +269,6 @@ func (m *uiModel) chooseBrowser() tea.Cmd {
 		return nil
 	})
 	return nil
-}
-
-func (m *uiModel) updateForm(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "esc":
-		m.form = nil
-		return nil
-	case "enter":
-		if m.change("Saved", m.form.apply) {
-			if m.form.kind == formAdd {
-				m.cursor[tabRules] = len(m.cfg.Rules) - 1
-			}
-			m.form = nil
-		}
-		return nil
-	}
-	return m.form.update(msg)
-}
-
-func (m *uiModel) updateTester(msg tea.Msg) tea.Cmd {
-	if key, ok := msg.(tea.KeyPressMsg); ok && (key.String() == "esc" || key.String() == "enter") {
-		m.tester = nil
-		return nil
-	}
-	input, cmd := m.tester.Update(msg)
-	m.tester = &input
-	return cmd
 }
 
 func (m *uiModel) deleteRule() {
@@ -345,8 +302,8 @@ func (m *uiModel) change(done string, apply func(*Config) error) bool {
 	}
 	if !sameConfig(cfg, m.cfg) {
 		m.setConfig(cfg)
-		if m.form != nil && m.form.kind == formEdit {
-			m.form = nil // its rule may have moved
+		if m.panel != nil && m.panel.edit >= 0 {
+			m.panel = nil // its rule may have moved
 		}
 		return m.fail(errors.New("the config was changed elsewhere and has been reloaded, so nothing was saved. Try again"))
 	}
@@ -409,8 +366,8 @@ func (m *uiModel) render() string {
 
 	space := max(m.height-len(header)-len(footer), 1)
 	var body []string
-	if m.form != nil {
-		body = m.form.view()
+	if m.panel != nil {
+		body = m.panelView(space)
 	} else {
 		body = m.list(space)
 	}
@@ -437,58 +394,19 @@ func (m *uiModel) footer() []string {
 
 	var help string
 	switch {
-	case m.form != nil:
-		help = "↑/↓ field   ←/→ choose   enter save   esc cancel"
-	case m.tester != nil:
-		status = m.testResult()
-		return []string{"Test link: " + m.tester.View(), status, styleFaint.Render("esc close")}
+	case m.panel != nil:
+		help = m.panelHelp()
 	case m.deleting:
 		status = styleBad.Render(fmt.Sprintf("Delete rule #%d %s?", m.cursor[tabRules]+1, printable(m.cfg.Rules[m.cursor[tabRules]].Match)))
 		help = "y delete   any other key cancel"
 	case m.tab == tabRules:
-		help = "a add   e edit   d delete   J/K move   t test link   tab next   q quit"
+		help = "a or paste link: check/add   e edit   d delete   J/K move   tab next   q quit"
 	case m.tab == tabActivity:
 		help = "enter create rule   tab next   q quit"
 	default:
 		help = "enter set default or add   tab next   q quit"
 	}
 	return []string{status, styleFaint.Render(help)}
-}
-
-// tested returns the row the tested link matches, or -1.
-func (m *uiModel) tested() (row int, target BrowserTarget) {
-	if m.tester == nil || strings.TrimSpace(m.tester.Value()) == "" {
-		return -1, BrowserTarget{}
-	}
-	link := strings.TrimSpace(m.tester.Value())
-	if !strings.Contains(link, "://") {
-		link = "https://" + link
-	}
-	target, match := route(link, m.cfg)
-	for i, r := range m.cfg.Rules {
-		if match != "" && r.Match == match {
-			return i, target
-		}
-	}
-	return len(m.cfg.Rules), target
-}
-
-func (m *uiModel) testResult() string {
-	row, target := m.tested()
-	switch {
-	case row < 0:
-		return ""
-	case row == len(m.cfg.Rules):
-		return styleGood.Render("No rule matches, so it opens in the default: " + targetLabel(target))
-	}
-	return styleGood.Render(fmt.Sprintf("Rule #%d opens it in %s", row+1, targetLabel(target)))
-}
-
-func targetLabel(t BrowserTarget) string {
-	if t.Profile == "" {
-		return printable(t.Browser)
-	}
-	return printable(t.Browser + " / " + t.Profile)
 }
 
 // list renders the rows of the current tab that fit, keeping the cursor visible.
@@ -498,9 +416,6 @@ func (m *uiModel) list(space int) []string {
 	switch m.tab {
 	case tabRules:
 		rows = m.ruleRows()
-		if row, _ := m.tested(); row >= 0 {
-			marked = row
-		}
 	case tabActivity:
 		if m.monitorErr != nil {
 			return []string{styleBad.Render("Can't watch links. Is another ui or monitor running?"), styleFaint.Render(m.monitorErr.Error())}
@@ -530,12 +445,16 @@ func (m *uiModel) list(space int) []string {
 }
 
 func (m *uiModel) ruleRows() []string {
-	width := max(min(m.width-40, 50), 20)
+	width := max(min(m.width-54, 50), 20)
 	var rows []string
 	for i, r := range m.cfg.Rules {
-		rows = append(rows, fmt.Sprintf("%3d  %s  %s  %s", i+1, pad(r.Match, width), pad(r.Browser, 10), printable(r.Profile)))
+		row := fmt.Sprintf("%3d  %s  %s", i+1, pad(r.Match, width), pad(m.label(BrowserTarget{Browser: r.Browser, Profile: r.Profile}), 22))
+		if by := blockedBy(m.cfg.Rules, i); by >= 0 {
+			row += fmt.Sprintf("  never runs: see #%d", by+1)
+		}
+		rows = append(rows, row)
 	}
-	return append(rows, fmt.Sprintf("     %s  %s  %s", pad("(everything else)", width), pad(m.cfg.Default.Browser, 10), printable(m.cfg.Default.Profile)))
+	return append(rows, fmt.Sprintf("     %s  %s", pad("(everything else)", width), m.label(m.cfg.Default)))
 }
 
 func (m *uiModel) eventRows() []string {
@@ -546,7 +465,7 @@ func (m *uiModel) eventRows() []string {
 		if e.Rule != "" {
 			rule = e.Rule
 		}
-		target := targetLabel(BrowserTarget{Browser: e.Browser, Profile: e.Profile})
+		target := m.label(BrowserTarget{Browser: e.Browser, Profile: e.Profile})
 		rows = append(rows, fmt.Sprintf("%s  %s  %s  %s", e.Time.Local().Format("15:04:05"), pad(e.URL, width), pad(target, 20), printable(rule)))
 	}
 	return rows
@@ -599,3 +518,5 @@ func pad(s string, width int) string {
 	s = ansi.Truncate(printable(s), width, "…")
 	return s + strings.Repeat(" ", max(width-lipgloss.Width(s), 0))
 }
+
+func textWidth(s string) int { return lipgloss.Width(printable(s)) }

@@ -40,7 +40,7 @@ browser-router rules test https://mail.google.com
 
 `*.google.com` also covers `google.com`, and `github.com/myorg` covers everything below that path. `--profile` takes the profile's display name or its folder name (`browsers profiles <browser>` lists both).
 
-Or run `browser-router ui` to manage rules and browsers interactively, watch links as they're routed and turn them into rules.
+Or run `browser-router ui` and paste a link. It shows where the link opens now and why. Use `←`/`→` to choose how much of the link to match, press a number to choose the browser, then Enter to save. New rules go where they will run, and nothing you open is saved to disk. The Activity tab shows links as they're opened, and Enter turns one into a rule.
 
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 

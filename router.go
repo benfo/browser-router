@@ -11,18 +11,25 @@ import (
 // route returns the target browser and the rule pattern that matched.
 // Rule is empty string when the default browser is used.
 func route(rawURL string, cfg *Config) (BrowserTarget, string) {
+	if i := matchIndex(rawURL, cfg); i >= 0 {
+		rule := cfg.Rules[i]
+		return BrowserTarget{Browser: rule.Browser, Profile: rule.Profile}, rule.Match
+	}
+	return cfg.Default, ""
+}
+
+// matchIndex returns the index of the first rule that matches, or -1.
+func matchIndex(rawURL string, cfg *Config) int {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return cfg.Default, ""
+		return -1
 	}
-
-	for _, rule := range cfg.Rules {
+	for i, rule := range cfg.Rules {
 		if matchRule(rule.Match, u) {
-			return BrowserTarget{Browser: rule.Browser, Profile: rule.Profile}, rule.Match
+			return i
 		}
 	}
-
-	return cfg.Default, ""
+	return -1
 }
 
 // matchRule supports these pattern types:

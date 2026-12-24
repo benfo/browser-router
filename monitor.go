@@ -5,8 +5,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/url"
-	"strings"
 	"time"
 )
 
@@ -62,45 +60,4 @@ func listenForEvents(send func(monitorEvent)) (io.Closer, error) {
 		}
 	}()
 	return conn, nil
-}
-
-// suggestPatterns generates candidate rule patterns from a parsed URL.
-func suggestPatterns(u *url.URL) []string {
-	var out []string
-	host := strings.ToLower(u.Hostname())
-	if host == "" {
-		return nil
-	}
-	parts := strings.Split(host, ".")
-
-	// host:port — most specific, suggest first for localhost-style URLs
-	if u.Port() != "" {
-		out = append(out, strings.ToLower(u.Host))
-	}
-
-	// exact host
-	out = append(out, host)
-
-	// wildcard domain — only when there's a meaningful subdomain
-	// (skip for bare domains like "localhost" or IPs)
-	if len(parts) > 2 && !isIP(host) {
-		out = append(out, "*."+strings.Join(parts[1:], "."))
-	}
-
-	// host + first path segment (when path is meaningful)
-	path := strings.Trim(u.Path, "/")
-	if path != "" {
-		segments := strings.SplitN(path, "/", 2)
-		if segments[0] != "" {
-			if p := host + "/" + segments[0]; validatePattern(p) == nil {
-				out = append(out, p)
-			}
-		}
-	}
-
-	return out
-}
-
-func isIP(host string) bool {
-	return net.ParseIP(host) != nil
 }
