@@ -11,11 +11,30 @@ $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest
 $asset = $release.assets | Where-Object { $_.name -eq "browser-router_windows_$arch.zip" }
 if (-not $asset) { throw "No windows/$arch build found in release $($release.tag_name)" }
 
+$checksums = $release.assets | Where-Object { $_.name -eq "checksums.txt" }
+if (-not $checksums) { throw "Release $($release.tag_name) has no checksums.txt, so the download can't be checked. Nothing was installed." }
+
 $zip = Join-Path $env:TEMP $asset.name
-Invoke-WebRequest $asset.browser_download_url -OutFile $zip
-New-Item -ItemType Directory -Force $installDir | Out-Null
-Expand-Archive $zip -DestinationPath $installDir -Force
-Remove-Item $zip
+$sums = Join-Path $env:TEMP "browser-router_checksums.txt"
+try {
+    Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
+    Invoke-WebRequest $checksums.browser_download_url -OutFile $sums -UseBasicParsing
+
+    # Each line is "<sha256>  <file name>"
+    $expected = Get-Content $sums | ForEach-Object {
+        $hash, $name = $_.Trim() -split "\s+", 2
+        if ($name -eq $asset.name) { $hash }
+    } | Select-Object -First 1
+    if (-not $expected) { throw "checksums.txt in release $($release.tag_name) doesn't list $($asset.name), so the download can't be checked. Nothing was installed." }
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) {
+        throw "$($asset.name) doesn't match its checksum, so the download is probably damaged. Nothing was installed. Run the script again to retry."
+    }
+
+    New-Item -ItemType Directory -Force $installDir | Out-Null
+    Expand-Archive $zip -DestinationPath $installDir -Force
+} finally {
+    Remove-Item $zip, $sums -ErrorAction SilentlyContinue
+}
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (($userPath -split ";") -notcontains $installDir) {

@@ -146,7 +146,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## Roadmap
 
-- [ ] `browser-router update`, and checksum checks in `install.ps1`
+- [ ] `browser-router update`
 - [ ] Keep comments when saving the config
 - [ ] Config path override, for synced folders
 - [ ] Default browser support on macOS
