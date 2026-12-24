@@ -70,6 +70,9 @@ func loadConfig() (*Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, err
 	}
+	if cfg.Browsers == nil {
+		cfg.Browsers = map[string]BrowserDef{}
+	}
 	return &cfg, nil
 }
 
