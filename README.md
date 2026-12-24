@@ -19,23 +19,15 @@ Open in
 ✗ github.com/torvalds/linux  stays in edge
 ```
 
-Works with Chrome, Edge, Brave, Vivaldi and Firefox, including per-user and Microsoft Store installs on Windows. Other browsers can be added in the config file.
-
-| | Manage rules | Use as default browser |
-|---|---|---|
-| Windows | Yes | Yes |
-| Linux | Yes | Yes, through `xdg-mime` |
-| macOS | Yes | Not yet |
+Detects Chrome, Edge, Brave, Vivaldi and Firefox. Works on Windows and Linux. On macOS you can manage rules, but it can't be the default browser yet.
 
 ## Install
 
-Windows:
+Windows (run again to update):
 
 ```powershell
 irm https://raw.githubusercontent.com/benfo/browser-router/main/install.ps1 | iex
 ```
-
-This installs to `%LOCALAPPDATA%\Programs\browser-router` and adds it to your PATH. Run it again to update.
 
 macOS and Linux, with Go 1.26 or later:
 
@@ -45,19 +37,17 @@ go install github.com/benfo/browser-router@latest
 
 Or download an archive from [Releases](https://github.com/benfo/browser-router/releases).
 
-## Set up
+Then set it up:
 
 ```sh
 browser-router browsers detect --add all   # add installed browsers
-browser-router register                    # register as a browser
+browser-router register                    # on Windows, then choose it in Default Apps
 browser-router doctor                      # check that everything works
 ```
 
-On Windows, `register` opens Settings > Default Apps. Choose "Browser Router" there.
+## Rules
 
-## Add and change rules
-
-Run `browser-router ui` and paste a link. You see where it opens now, and why.
+Run `browser-router ui` and paste a link to see where it opens and why. To change that:
 
 | Key | |
 |---|---|
@@ -65,19 +55,13 @@ Run `browser-router ui` and paste a link. You see where it opens now, and why.
 | `↑` `↓` or a number | Choose where it opens |
 | `Enter` | Save |
 | `e` | Type the pattern by hand |
-| `Esc` | Close without saving |
 
-New rules are placed where they will run, above any broader rule that would catch the link first. You are warned if a rule would never run.
+New rules go above any broader rule that would catch the link first. The Activity tab lists links as they open, and `Enter` turns one into a rule. Links aren't saved to disk.
 
-- **Rules** lists your rules. `a` adds one, `e` edits, `d` deletes, and `J`/`K` move a rule down or up. The last row is the default browser.
-- **Activity** shows links as they are opened while the UI is running. `Enter` turns one into a rule. Links are not saved to disk. `browser-router monitor` opens this tab directly.
-- **Browsers** shows installed browsers and their profiles. `Enter` sets the default, or adds a browser that isn't in the config.
-
-### From the command line
+Or use the command line:
 
 ```sh
 browser-router rules add --match "*.google.com" --browser chrome --profile "Work"
-browser-router rules add --match "github.com/myorg" --browser firefox --position 1
 browser-router rules list
 browser-router rules test https://mail.google.com
 browser-router rules remove 1
@@ -86,21 +70,21 @@ browser-router browsers set-default edge
 
 `rules add` puts the rule last unless you give a `--position`.
 
-## Patterns
+### Patterns
 
 | Pattern | Matches |
 |---|---|
 | `example.com` | That host only |
-| `*.example.com` | `example.com` and all its subdomains |
-| `example.com/team` | That path and everything below it, but not `/team2` |
+| `*.example.com` | `example.com` and its subdomains |
+| `example.com/team` | That path and everything below it |
 | `localhost:3000` | That host and port |
 | `regex:^https://.*\.dev/` | The full URL, as a [Go regular expression](https://pkg.go.dev/regexp/syntax) |
 
-Rules are checked from top to bottom, and the first match wins. Anything else opens in the default browser. Hosts ignore case, paths don't.
+The first match wins, and anything else opens in the default browser. Paths are case-sensitive.
 
 ## Config
 
-`browser-router config edit` opens the config file, and `config path` prints where it is.
+`browser-router config edit` opens the file.
 
 ```yaml
 default:
@@ -119,36 +103,20 @@ browsers:
     args: []
 ```
 
-- `profile` is the name shown in the browser, or the profile's folder name. `browser-router browsers profiles <browser>` lists both.
-- If a known browser isn't at the configured path, its installed location is used instead.
-- Saving from the UI or the command line removes comments from the file.
+`profile` is the name shown in the browser or its folder name. Known browsers are found even if the path is wrong. Saving from the UI or command line removes comments.
 
-## Troubleshooting
-
-`browser-router doctor` checks the registration, config, browsers, rules and profiles. On Windows it also checks that links are opened by the same version you are running (`browser-router --version`).
-
-If the config can't be read or a browser won't start, the link opens in the default browser, or any installed one. The reason is written to `browser-router.log` next to the config file, without the link.
-
-`browser-router unregister` removes the registration.
+If the config can't be read or a browser won't start, the link opens in the default browser or any installed one, and the reason goes in `browser-router.log` next to the config.
 
 ## Development
 
 ```sh
-go run . ui      # run without installing (uses your real config)
+go run . ui      # uses your real config
 go test ./...
 ```
 
-On Windows there are two programs, built from the same code:
+On Windows, `.\build.ps1` builds into `dist\`, and `.\build.ps1 install` also updates the installed copy. There are two programs: `browser-router.exe` is the command, and `browser-router-open.exe` opens links without flashing a console window.
 
-- `browser-router.exe` is the command you type.
-- `browser-router-open.exe` is what Windows runs when a link is clicked. It is separate so that no console window flashes up.
-
-```powershell
-.\build.ps1           # build both into dist\
-.\build.ps1 install   # build, then update the installed copy
-```
-
-To release, push a version tag. GitHub Actions builds and publishes it, and the tag becomes the version number.
+Pushing a version tag publishes a release:
 
 ```sh
 git tag vX.Y.Z && git push origin vX.Y.Z
@@ -156,9 +124,9 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## Roadmap
 
-- [ ] `browser-router update` to install new versions, and checksum checks in `install.ps1`.
-- [ ] Keep comments when saving the config file.
-- [ ] Config path override, so the config can live in a synced folder.
-- [ ] Use as the default browser on macOS.
-- [ ] Graphical UI for people who don't use a terminal.
-- [ ] System tray icon.
+- [ ] `browser-router update`, and checksum checks in `install.ps1`
+- [ ] Keep comments when saving the config
+- [ ] Config path override, for synced folders
+- [ ] Default browser support on macOS
+- [ ] Graphical UI
+- [ ] System tray icon
