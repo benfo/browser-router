@@ -14,8 +14,9 @@ import (
 
 func main() {
 	root := &cobra.Command{
-		Use:   "browser-router",
-		Short: "Route URLs to different browsers based on configurable rules",
+		Use:     "browser-router",
+		Short:   "Route URLs to different browsers based on configurable rules",
+		Version: appVersion(),
 	}
 
 	root.AddCommand(

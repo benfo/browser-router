@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"unsafe"
 
@@ -37,12 +36,9 @@ func checkRegistration() []check {
 	if _, err := os.Stat(handler); err != nil {
 		return append(checks, check{checkFail, fmt.Sprintf("registered handler is missing: %s — run: browser-router register", handler)})
 	}
-	checks = append(checks, check{checkOK, "handler: " + handler})
-
-	if self, err := os.Executable(); err == nil && !strings.EqualFold(filepath.Dir(self), filepath.Dir(handler)) {
-		checks = append(checks, check{checkWarn, fmt.Sprintf("this is a different copy (%s), so links may use another version", self)})
-	}
-	return checks
+	return append(checks,
+		check{checkOK, "handler: " + handler},
+		checkHandlerVersion(appVersion(), fileVersion(handler)))
 }
 
 // handlerPath extracts the executable from a command like: "C:\path\open.exe" "%1"

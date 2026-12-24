@@ -44,7 +44,7 @@ Or run `browser-router ui` and paste a link. It shows where the link opens now a
 
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 
-`browser-router doctor` checks the registration, config, browsers and rules for problems. `browser-router config edit` opens the config file.
+`browser-router doctor` checks the registration, config, browsers and rules for problems, and whether links use the same version (`browser-router --version`). `browser-router config edit` opens the config file.
 
 If the config can't be read or a browser won't start, the link opens in the default browser or any installed one, and the reason is written to `browser-router.log` next to the config file.
 
