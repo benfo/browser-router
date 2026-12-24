@@ -40,9 +40,11 @@ browser-router rules test https://mail.google.com
 
 `*.google.com` also covers `google.com`, and `github.com/myorg` covers everything below that path. `--profile` takes the profile's display name or its folder name (`browsers profiles <browser>` lists both).
 
+Or run `browser-router ui` to manage rules and browsers interactively, watch links as they're routed and turn them into rules.
+
 Rules are checked top to bottom, and the first match wins. Anything that doesn't match opens in the default browser (`browsers set-default`).
 
-`browser-router doctor` checks the registration, config, browsers and rules for problems. `browser-router monitor` shows URLs as they're routed. `browser-router config edit` opens the config file.
+`browser-router doctor` checks the registration, config, browsers and rules for problems. `browser-router config edit` opens the config file.
 
 If the config can't be read or a browser won't start, the link opens in the default browser or any installed one, and the reason is written to `browser-router.log` next to the config file.
 
@@ -59,5 +61,5 @@ git tag v0.1.0 && git push origin v0.1.0
 ## Roadmap
 
 - [ ] Config path override (`BROWSER_ROUTER_CONFIG` or `config path --set`) so the config can live in a synced folder.
-- [ ] UI for rule management (Wails, Fyne, Tauri or embedded webview), once the CLI is stable.
+- [ ] Graphical UI for rule management, for people who don't use a terminal.
 - [ ] System tray icon.

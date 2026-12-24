@@ -25,6 +25,7 @@ func main() {
 		rulesCmd(),
 		browsersCmd(),
 		configCmd(),
+		uiCmd(),
 		monitorCmd(),
 		doctorCmd(),
 	)
@@ -223,14 +224,25 @@ func rulesTestCmd() *cobra.Command {
 	}
 }
 
-// ── monitor ───────────────────────────────────────────────────────────────────
+// ── ui ───────────────────────────────────────────────────────────────────
+
+func uiCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "ui",
+		Short: "Manage rules and browsers interactively",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runUI(tabRules)
+		},
+	}
+}
 
 func monitorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "monitor",
-		Short: "Live view of URLs being opened, with interactive rule creation",
+		Short: "Live view of URLs being opened (the Activity tab of ui)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runMonitor()
+			return runUI(tabActivity)
 		},
 	}
 }
