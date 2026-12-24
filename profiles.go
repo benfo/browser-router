@@ -27,6 +27,7 @@ type knownBrowser struct {
 	DataWin     string // may use %ENV% vars
 	DataMac     string // may use ~/ prefix
 	DataLin     string
+	DataStore   string // data folder of the Microsoft Store version, may contain wildcards
 }
 
 // knownBrowsers is the catalog of browsers we can auto-detect.
@@ -85,10 +86,50 @@ var knownBrowsers = []knownBrowser{
 		DataWin:     `$APPDATA\Mozilla\Firefox`,
 		DataMac:     `~/Library/Application Support/Firefox`,
 		DataLin:     `~/.mozilla/firefox`,
+		DataStore:   `$LOCALAPPDATA\Packages\Mozilla.Firefox_*\LocalCache\Roaming\Mozilla\Firefox`,
 	},
 }
 
+// registeredExe is a variable so tests can replace the registry lookup.
+var registeredExe = lookupRegisteredExe
+
+func exeExists(exe string) bool {
+	if exe == "" {
+		return false
+	}
+	if info, err := os.Stat(exe); err == nil && !info.IsDir() {
+		return true
+	}
+	_, err := exec.LookPath(exe)
+	return err == nil
+}
+
+// exe returns where the browser is installed, or its usual path if it isn't.
 func (kb knownBrowser) exe() string {
+	usual := kb.usualExe()
+	if exeExists(usual) {
+		return usual
+	}
+	if found := registeredExe(filepath.Base(kb.ExeWin)); found != "" {
+		return found
+	}
+	return usual
+}
+
+// browserExe returns the configured executable, or the detected one when the
+// configured path doesn't exist on this machine.
+func browserExe(name string, def BrowserDef) string {
+	exe := def.Executable()
+	if exeExists(exe) {
+		return exe
+	}
+	if kb, ok := findKnownBrowser(name); ok && kb.isInstalled() {
+		return kb.exe()
+	}
+	return exe
+}
+
+func (kb knownBrowser) usualExe() string {
 	switch runtime.GOOS {
 	case "windows":
 		return kb.ExeWin
@@ -103,6 +144,9 @@ func (kb knownBrowser) dataDir() string {
 	var raw string
 	switch runtime.GOOS {
 	case "windows":
+		if dir := kb.storeDataDir(); dir != "" {
+			return dir
+		}
 		raw = kb.DataWin
 	case "darwin":
 		raw = kb.DataMac
@@ -117,16 +161,20 @@ func (kb knownBrowser) dataDir() string {
 	return raw
 }
 
+// storeDataDir returns the data folder if the Microsoft Store version is in use.
+func (kb knownBrowser) storeDataDir() string {
+	if kb.DataStore == "" || !strings.Contains(strings.ToLower(kb.exe()), `\windowsapps\`) {
+		return ""
+	}
+	dirs, _ := filepath.Glob(os.ExpandEnv(kb.DataStore))
+	if len(dirs) == 0 {
+		return ""
+	}
+	return dirs[0]
+}
+
 func (kb knownBrowser) isInstalled() bool {
-	if _, err := os.Stat(kb.exe()); err == nil {
-		return true
-	}
-	// On Linux the exe may just be a name on PATH
-	if runtime.GOOS == "linux" {
-		_, err := exec.LookPath(kb.exe())
-		return err == nil
-	}
-	return false
+	return exeExists(kb.exe())
 }
 
 func (kb knownBrowser) def() BrowserDef {

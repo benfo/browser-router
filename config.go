@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 
 	"gopkg.in/yaml.v3"
 )
@@ -42,6 +43,15 @@ func (b BrowserDef) Executable() string {
 	default:
 		return b.Linux
 	}
+}
+
+func (c *Config) browserNames() []string {
+	names := make([]string, 0, len(c.Browsers))
+	for name := range c.Browsers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func configPath() (string, error) {

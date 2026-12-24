@@ -9,10 +9,10 @@ import (
 func launch(target BrowserTarget, rawURL string, cfg *Config) error {
 	def, ok := cfg.Browsers[target.Browser]
 	if !ok {
-		return fmt.Errorf("unknown browser %q — add it with: browser-router browsers add", target.Browser)
+		return fmt.Errorf("unknown browser %q — add it with: browser-router browsers detect --add all", target.Browser)
 	}
 
-	exe := def.Executable()
+	exe := browserExe(target.Browser, def)
 	if exe == "" {
 		return fmt.Errorf("no executable configured for browser %q on %s", target.Browser, runtime.GOOS)
 	}

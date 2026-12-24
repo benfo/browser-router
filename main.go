@@ -254,13 +254,17 @@ func browsersListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for name, def := range cfg.Browsers {
+			for _, name := range cfg.browserNames() {
 				marker := ""
 				if name == cfg.Default.Browser {
 					marker = "  [default]"
 				}
 				fmt.Printf("%s%s\n", name, marker)
-				fmt.Printf("  %s\n", def.Executable())
+				exe := browserExe(name, cfg.Browsers[name])
+				if !exeExists(exe) {
+					exe += "  (not found)"
+				}
+				fmt.Printf("  %s\n", exe)
 			}
 			return nil
 		},

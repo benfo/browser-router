@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -105,13 +104,8 @@ func validateBrowser(name string, cfg *Config) error {
 	if _, ok := cfg.Browsers[name]; ok {
 		return nil
 	}
-	names := make([]string, 0, len(cfg.Browsers))
-	for n := range cfg.Browsers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
 	return fmt.Errorf("unknown browser %q (configured: %s) — add installed browsers with: browser-router browsers detect --add all",
-		name, strings.Join(names, ", "))
+		name, strings.Join(cfg.browserNames(), ", "))
 }
 
 func validateRule(rule Rule, cfg *Config) error {
@@ -136,7 +130,7 @@ func testURL(rawURL string, cfg *Config) {
 		fmt.Printf("Rule:    (none — using default)\n")
 	}
 	if ok {
-		fmt.Printf("Exec:    %s\n", def.Executable())
+		fmt.Printf("Exec:    %s\n", browserExe(target.Browser, def))
 	} else {
 		fmt.Printf("Exec:    (browser %q not found in config)\n", target.Browser)
 	}
