@@ -24,32 +24,44 @@ func route(rawURL string, cfg *Config) (BrowserTarget, string) {
 	return cfg.Default, ""
 }
 
-// matchRule supports four pattern types:
+// matchRule supports these pattern types:
 //
-//	regex:<pattern>  — match full URL with a regular expression
-//	host:port        — exact host+port match  (e.g. "localhost:3000")
-//	*.example.com    — wildcard subdomain match
-//	example.com      — exact hostname match
+//	regex:<pattern>   — match full URL with a regular expression
+//	host:port         — exact host+port match  (e.g. "localhost:3000")
+//	*.example.com     — the domain and any subdomain
+//	example.com       — exact hostname match
+//
+// Hosts are compared case-insensitively.
 func matchRule(pattern string, u *url.URL) bool {
-	if strings.HasPrefix(pattern, "regex:") {
-		re, err := regexp.Compile(strings.TrimPrefix(pattern, "regex:"))
+	if expr, ok := strings.CutPrefix(pattern, "regex:"); ok {
+		re, err := regexp.Compile(expr)
 		if err != nil {
 			return false
 		}
-		return re.MatchString(u.String())
+		lower := *u
+		lower.Host = strings.ToLower(u.Host)
+		return re.MatchString(u.String()) || re.MatchString(lower.String())
 	}
 
-	if strings.Contains(pattern, ":") {
-		return u.Host == pattern
-	}
+	return matchHost(strings.ToLower(pattern), u)
+}
 
-	if strings.HasPrefix(pattern, "*.") {
-		suffix := pattern[1:] // ".example.com"
-		host := u.Hostname()
-		return host == pattern[2:] || strings.HasSuffix(host, suffix)
+func matchHost(pattern string, u *url.URL) bool {
+	if pattern == "" {
+		return false
 	}
-
-	return u.Hostname() == pattern
+	// Try with and without the port, so a pattern only pins the port if it names one.
+	for _, host := range []string{strings.ToLower(u.Host), strings.ToLower(u.Hostname())} {
+		if host == pattern {
+			return true
+		}
+		if domain, ok := strings.CutPrefix(pattern, "*."); ok {
+			if host == domain || strings.HasSuffix(host, "."+domain) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func testURL(rawURL string, cfg *Config) {
