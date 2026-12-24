@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -101,7 +102,36 @@ func saveConfig(cfg *Config) error {
 		return err
 	}
 
-	return os.WriteFile(path, data, 0644)
+	return replaceFile(path, data)
+}
+
+// replaceFile swaps the file in one step, so a link opened during a save never
+// reads a half-written config.
+func replaceFile(path string, data []byte) error {
+	// Keep a symlinked config (e.g. in a synced folder) a symlink.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+
+	// Windows refuses the rename while another process is reading the file.
+	for attempt := 0; ; attempt++ {
+		if err = os.Rename(tmp.Name(), path); err == nil || attempt == 20 {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func defaultConfig() *Config {

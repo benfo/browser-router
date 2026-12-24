@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
 
 // isolateConfig points the config and log at a temp dir on every OS.
 func isolateConfig(t *testing.T) {
@@ -30,5 +35,34 @@ func TestLoadConfig(t *testing.T) {
 	writeFile(t, path, "rules: [\n")
 	if _, err := loadConfig(); err == nil {
 		t.Error("malformed config loaded without error")
+	}
+}
+
+func TestSaveConfig(t *testing.T) {
+	isolateConfig(t)
+	path, err := configPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig()
+	for _, match := range []string{"a.com", "b.com"} { // create, then replace
+		cfg.Rules = append(cfg.Rules, Rule{Match: match, Browser: "chrome", Profile: "Work"})
+		if err := saveConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+		got, err := loadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, cfg) {
+			t.Errorf("got %+v, want %+v", got, cfg)
+		}
+	}
+	files, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Errorf("temporary files left behind: %v", files)
 	}
 }
