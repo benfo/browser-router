@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -42,19 +41,7 @@ func openCmd() *cobra.Command {
 		Short: "Open a URL using routing rules (called by the OS as default browser)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := loadConfig()
-			if err != nil {
-				return err
-			}
-			target, rule := route(args[0], cfg)
-			broadcastToMonitor(monitorEvent{
-				Time:    time.Now(),
-				URL:     args[0],
-				Browser: target.Browser,
-				Profile: target.Profile,
-				Rule:    rule,
-			})
-			return launch(target, args[0], cfg)
+			return openURL(args[0])
 		},
 	}
 }
@@ -392,11 +379,7 @@ func browsersDetectCmd() *cobra.Command {
 
 				shouldAdd := !inConfig && (addAll || addSet[kb.ConfigKey])
 				if shouldAdd {
-					cfg.Browsers[kb.ConfigKey] = BrowserDef{
-						Windows: kb.ExeWin,
-						Darwin:  kb.ExeMac,
-						Linux:   kb.ExeLin,
-					}
+					cfg.Browsers[kb.ConfigKey] = kb.def()
 					fmt.Printf("  → added to config\n")
 					changed = true
 				}

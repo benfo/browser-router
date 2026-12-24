@@ -129,6 +129,20 @@ func (kb knownBrowser) isInstalled() bool {
 	return false
 }
 
+func (kb knownBrowser) def() BrowserDef {
+	return BrowserDef{Windows: kb.ExeWin, Darwin: kb.ExeMac, Linux: kb.ExeLin}
+}
+
+func installedBrowsers() []knownBrowser {
+	var out []knownBrowser
+	for _, kb := range knownBrowsers {
+		if kb.isInstalled() {
+			out = append(out, kb)
+		}
+	}
+	return out
+}
+
 // profileArg is the value the browser's profile flag expects: Firefox's -P
 // takes the profile name, Chromium's --profile-directory takes the folder.
 func (kb knownBrowser) profileArg(p BrowserProfile) string {

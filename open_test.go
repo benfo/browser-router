@@ -1,0 +1,68 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestOpenWithFallback(t *testing.T) {
+	cfg := &Config{
+		Default: BrowserTarget{Browser: "edge", Profile: "Home"},
+		Rules:   []Rule{{Match: "example.com", Browser: "chrome", Profile: "Work"}},
+	}
+	ruled := cfg.Rules[0]
+	tests := []struct {
+		name    string
+		cfg     *Config
+		broken  []string
+		tried   []string
+		target  BrowserTarget
+		rule    string
+		wantErr bool
+	}{
+		{"rule", cfg, nil, []string{"chrome"}, BrowserTarget{ruled.Browser, ruled.Profile}, ruled.Match, false},
+		{"default after rule fails", cfg, []string{"chrome"}, []string{"chrome", "edge"}, cfg.Default, "", false},
+		{"installed after default fails", cfg, []string{"chrome", "edge"}, []string{"chrome", "edge", "firefox"}, BrowserTarget{"firefox", ""}, "", false},
+		{"unreadable config", nil, nil, []string{"firefox"}, BrowserTarget{"firefox", ""}, "", false},
+		{"nothing works", nil, []string{"firefox"}, []string{"firefox"}, BrowserTarget{}, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateConfig(t)
+			var tried []string
+			start := func(target BrowserTarget, _ string, _ *Config) error {
+				tried = append(tried, target.Browser)
+				for _, b := range tt.broken {
+					if b == target.Browser {
+						return errors.New("won't start")
+					}
+				}
+				return nil
+			}
+			installed := func() []knownBrowser { return []knownBrowser{known(t, "firefox")} }
+
+			target, rule, err := openWithFallback("https://example.com/?token=secret", tt.cfg, start, installed)
+			if (err != nil) != tt.wantErr || target != tt.target || rule != tt.rule {
+				t.Errorf("got %v, %q, %v; want %v, %q, error %v", target, rule, err, tt.target, tt.rule, tt.wantErr)
+			}
+			if !reflect.DeepEqual(tried, tt.tried) {
+				t.Errorf("tried %q, want %q", tried, tt.tried)
+			}
+
+			path, err := logPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			logged, _ := os.ReadFile(path)
+			if len(tt.broken) > 0 != (len(logged) > 0) {
+				t.Errorf("unexpected log contents: %q", logged)
+			}
+			if strings.Contains(string(logged), "secret") {
+				t.Errorf("URL leaked into log: %q", logged)
+			}
+		})
+	}
+}
