@@ -1,11 +1,11 @@
 ---
 id: TASK-1
 title: Add browser-router update to install new versions
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T07:17:24Z'
-updated_date: '2026-12-26T06:53:06Z'
+updated_date: '2026-12-26T07:10:44Z'
 labels: []
 dependencies: []
 priority: high
@@ -26,7 +26,7 @@ Updating means running the install script again, and nothing says when a copy is
 - [x] #4 On Windows both browser-router.exe and browser-router-open.exe are replaced together, including while browser-router.exe is running
 - [x] #5 If replacing either file fails, the previous versions are restored and links still open
 - [x] #6 A build newer than the latest release is not replaced unless --force is given
-- [ ] #7 A copy installed with `go install` is not replaced, and the command to update it is shown instead
+- [x] #7 A copy installed with `go install` is not replaced, and the command to update it is shown instead
 - [x] #8 The link handler makes no network requests
 - [x] #9 Tests cover version comparison, checksum mismatch and restoring after a failure, without using the network
 - [x] #10 The README explains how to update
@@ -56,4 +56,16 @@ Checked with throwaway copies against the real v0.3.0 release: --check and a pla
 Open (criterion 7): go install copies are detected and shown the command, but that command fails for v0.2.0, v0.2.1 and v0.3.0. Go rejects the backticks in the file names of TASK-1 and TASK-2. It needs those files renamed and a new release.
 
 Correction: go install also fails for v0.1.1, with the same error. v0.1.0 was not tried.
+
+Resolved: TASK-1 and TASK-2 were renamed and v0.4.0 released. go install @latest and @v0.4.0 both work. The go install copy was recognised by its module checksum and left unchanged, even with --force. A real update to v0.4.0 from an older build also replaced both programs.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added `browser-router update`, with --check and --force. It checks the release against checksums.txt, replaces both programs together and restores them if anything fails. go install copies are left alone and shown the command to run. The link handler contains no HTTP code, which a test enforces.
+
+Released in v0.4.0. Tests pass on Windows and Linux in CI; the macOS job was still waiting for a runner. Checked against the real release with throwaway copies.
+
+go install was broken by backticks in two task file names, so keep them out of task titles.
+<!-- SECTION:FINAL_SUMMARY:END -->
