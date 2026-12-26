@@ -143,7 +143,12 @@ func checkRules(cfg *Config) []check {
 		checks = append(checks, c)
 	}
 	for i, r := range cfg.Rules {
-		add(fmt.Sprintf("#%d %s", i+1, r.Match), r, validateRule(r, cfg))
+		label, err := fmt.Sprintf("#%d %s", i+1, r.Match), validateRule(r, cfg)
+		if by := blockedBy(cfg.Rules, i); err == nil && by >= 0 {
+			checks = append(checks, check{checkWarn, fmt.Sprintf("%s: never runs, because #%d %s comes first", label, by+1, cfg.Rules[by].Match)})
+			continue
+		}
+		add(label, r, err)
 	}
 	add("everything else", Rule{Browser: cfg.Default.Browser, Profile: cfg.Default.Profile}, validateBrowser(cfg.Default.Browser, cfg))
 	return checks

@@ -3,8 +3,6 @@ package main
 import (
 	"errors"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -99,21 +97,7 @@ func TestRulesTestShowsTheLinkThatOpens(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Tracking.Remove = true
 	output := func(link string) string {
-		path := filepath.Join(t.TempDir(), "out")
-		f, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stdout := os.Stdout
-		os.Stdout = f
-		testURL(link, cfg)
-		os.Stdout = stdout
-		f.Close()
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
+		return captureStdout(t, func() { testURL(link, cfg) })
 	}
 	if got := output("https://example.com/?utm_source=x&a=1"); !strings.Contains(got, "Opens:   https://example.com/?a=1\n") {
 		t.Errorf("cleaned link missing:\n%s", got)

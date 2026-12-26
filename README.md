@@ -78,7 +78,7 @@ browser-router rules remove 1
 browser-router browsers set-default edge
 ```
 
-`rules add` puts the rule last unless you give a `--position`.
+`rules add` puts the rule last unless you give a `--position`. It warns if an earlier rule means the new one never runs, and `rules list` and `doctor` point out such rules too.
 
 ### Patterns
 

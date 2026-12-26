@@ -16,6 +16,26 @@ func isolateConfig(t *testing.T) {
 	}
 }
 
+// captureStdout returns what run prints.
+func captureStdout(t *testing.T, run func()) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "out")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = f
+	defer func() { os.Stdout = stdout }()
+	run()
+	f.Close()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestLoadConfig(t *testing.T) {
 	isolateConfig(t)
 	path, err := configPath()

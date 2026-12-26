@@ -106,7 +106,11 @@ func rulesListCmd() *cobra.Command {
 				if r.App != "" {
 					browser, profile = r.target().text(), ""
 				}
-				row(strconv.Itoa(i+1), r.Match, browser, profile, r.details())
+				notes := r.details()
+				if by := blockedBy(cfg.Rules, i); by >= 0 {
+					notes = strings.TrimSpace(fmt.Sprintf("never runs: see #%d  %s", by+1, notes))
+				}
+				row(strconv.Itoa(i+1), r.Match, browser, profile, notes)
 			}
 			fmt.Printf("\nDefault: %s", cfg.Default.Browser)
 			if cfg.Default.Profile != "" {
@@ -165,12 +169,11 @@ func rulesAddCmd() *cobra.Command {
 				}
 			}
 
-			if position > 0 && position <= len(cfg.Rules)+1 {
-				idx := position - 1
-				cfg.Rules = append(cfg.Rules[:idx], append([]Rule{rule}, cfg.Rules[idx:]...)...)
-			} else {
-				cfg.Rules = append(cfg.Rules, rule)
+			idx := len(cfg.Rules)
+			if position > 0 && position <= len(cfg.Rules) {
+				idx = position - 1
 			}
+			cfg.Rules = slices.Insert(cfg.Rules, idx, rule)
 
 			if err := saveConfig(cfg); err != nil {
 				return err
@@ -181,6 +184,7 @@ func rulesAddCmd() *cobra.Command {
 				fmt.Printf(" [%s]", details)
 			}
 			fmt.Println()
+			warnBlockedRules(cfg.Rules, idx)
 			if app, ok := findApp(rule.App); ok {
 				if err := app.problem(); err != nil {
 					fmt.Printf("Warning: %v, so links open in a browser\n", err)
@@ -200,6 +204,24 @@ func rulesAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&description, "desc", "", "Human-readable description")
 	cmd.Flags().IntVar(&position, "position", 0, "Insert at position (1-based, default: append)")
 	return cmd
+}
+
+// warnBlockedRules reports if the rule just added never runs, or stops others
+// from running.
+func warnBlockedRules(rules []Rule, added int) {
+	if by := blockedBy(rules, added); by >= 0 {
+		fmt.Printf("Warning: this rule never runs, because rule #%d %s comes first.\n", by+1, rules[by].Match)
+		if samePattern(rules[by].Match, rules[added].Match) {
+			fmt.Printf("To use the new rule instead, run: browser-router rules remove %d\n", by+1)
+		} else {
+			fmt.Printf("To fix that, run: browser-router rules remove %d\nThen add it again with: --position %d\n", added+1, by+1)
+		}
+	}
+	for i := added + 1; i < len(rules); i++ {
+		if blockedBy(rules, i) == added {
+			fmt.Printf("Warning: rule #%d %s never runs now, because the new rule comes first.\n", i+1, rules[i].Match)
+		}
+	}
 }
 
 func rulesRemoveCmd() *cobra.Command {

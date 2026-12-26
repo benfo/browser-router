@@ -56,6 +56,22 @@ func TestCheckBrowsersAndRules(t *testing.T) {
 	}
 }
 
+func TestCheckRulesThatNeverRun(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.Rules = []Rule{
+		{Match: "*.example.com", Browser: "chrome"},
+		{Match: "a.example.com", Browser: "chrome"},
+		{Match: "b.example.com", Browser: "nosuchbrowser"}, // the worse problem is shown
+	}
+	checks := checkRules(cfg)
+	if got, want := levels(checks), []checkLevel{checkOK, checkWarn, checkFail, checkOK}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if !strings.Contains(checks[1].message, "never runs, because #1 *.example.com") {
+		t.Errorf("got %q", checks[1].message)
+	}
+}
+
 func TestCheckAppRules(t *testing.T) {
 	setInstalledApps(t, "zoommtg")
 	cfg := defaultConfig()
