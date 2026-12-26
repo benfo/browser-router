@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"reflect"
 	"strings"
@@ -566,4 +567,41 @@ func TestUIAppsOnBrowsersTab(t *testing.T) {
 	m.browsers = nil
 	press(m, "g")
 	wantScreen(t, m, "No browsers found.", "Rules for Zoom")
+}
+
+func TestUIReopensLinks(t *testing.T) {
+	m := newTestUI(t)
+	var opened []string
+	var result error
+	m.open = func(link string) error { opened = append(opened, link); return result }
+	reopen := func() {
+		if _, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"}); cmd != nil {
+			m.Update(cmd())
+		}
+	}
+
+	press(m, "2")
+	reopen() // nothing to open yet
+	for _, link := range []string{"--not-a-link", "https://old.com/?utm_source=x", safeLink} {
+		m.Update(monitorEvent{URL: link, Address: "https://inside.com", Browser: "edge"})
+	}
+	wantScreen(t, m, "o open again")
+	reopen()
+	wantScreen(t, m, "Opened again")
+	press(m, "down")
+	reopen()
+	press(m, "down")
+	reopen()
+	wantScreen(t, m, "only web links can be opened again")
+	if want := []string{safeLink, "https://old.com/?utm_source=x"}; !reflect.DeepEqual(opened, want) {
+		t.Errorf("opened %q, want %q", opened, want)
+	}
+
+	result = errors.New("no browser could be started")
+	press(m, "up")
+	reopen()
+	wantScreen(t, m, "no browser could be started")
+	if !m.statusBad {
+		t.Error("a failure is shown as a success")
+	}
 }

@@ -58,6 +58,7 @@ type uiModel struct {
 	monitorErr error
 	browsers   []browserRow
 	profiles   map[string][]BrowserProfile // cache, filled on first use
+	open       func(link string) error     // replaced in tests
 
 	panel    *rulePanel
 	setting  *settingEdit
@@ -96,7 +97,7 @@ func runUI(tab uiTab) error {
 }
 
 func newUIModel(cfg *Config) *uiModel {
-	m := &uiModel{width: 80, height: 24, profiles: map[string][]BrowserProfile{}}
+	m := &uiModel{width: 80, height: 24, profiles: map[string][]BrowserProfile{}, open: openURL}
 	m.setConfig(cfg)
 	return m
 }
@@ -140,6 +141,13 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case monitorEvent:
 		m.addEvent(msg)
+		return m, nil
+	case reopenedMsg:
+		if msg.err != nil {
+			m.fail(msg.err)
+		} else {
+			m.status, m.statusBad = "Opened again", false
+		}
 		return m, nil
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
@@ -210,8 +218,11 @@ func (m *uiModel) updateList(key string) tea.Cmd {
 		case tabRules:
 			return m.updateRules(key)
 		case tabActivity:
-			if key == "enter" {
+			switch key {
+			case "enter":
 				return m.ruleFromEvent()
+			case "o":
+				return m.reopen()
 			}
 		case tabBrowsers:
 			if key == "enter" {
@@ -256,6 +267,23 @@ func (m *uiModel) ruleFromEvent() tea.Cmd {
 		return nil
 	}
 	return m.openPanel(e.URL)
+}
+
+type reopenedMsg struct{ err error }
+
+// reopen opens the selected link again with the rules as they are now. It then
+// shows up as a new event, like any other link. Only web links are opened, as
+// events can come from any program on this computer.
+func (m *uiModel) reopen() tea.Cmd {
+	if len(m.events) == 0 {
+		return nil
+	}
+	link := m.events[m.cursor[tabActivity]].URL
+	if !isWebLink(link) {
+		m.fail(errors.New("only web links can be opened again"))
+		return nil
+	}
+	return func() tea.Msg { return reopenedMsg{m.open(link)} }
 }
 
 // chooseBrowser makes a configured browser the default, or adds a detected one.
@@ -459,7 +487,7 @@ func (m *uiModel) footer() []string {
 	case m.tab == tabRules:
 		help = "a or paste link: check/add   e edit   d delete   J/K move   tab next   q quit"
 	case m.tab == tabActivity:
-		help = "enter create rule   tab next   q quit"
+		help = "enter create rule   o open again   tab next   q quit"
 	case m.tab == tabSettings:
 		help = "enter switch, edit or add   d delete   tab next   q quit"
 	default:

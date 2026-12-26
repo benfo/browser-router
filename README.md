@@ -66,7 +66,7 @@ Run `browser-router ui` and paste a link to see where it opens and why. To chang
 | `Enter` | Save |
 | `e` | Type the pattern by hand (then `Ctrl+P` is private) |
 
-New rules go above any broader rule that would catch the link first. The Activity tab lists links as they open, and `Enter` turns one into a rule. Links aren't saved to disk.
+New rules go above any broader rule that would catch the link first. The Activity tab lists links as they open, `Enter` turns one into a rule, and `o` opens one again, to try a rule you changed. Links aren't saved to disk.
 
 Or use the command line:
 
