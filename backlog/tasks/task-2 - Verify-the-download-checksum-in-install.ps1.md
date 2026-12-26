@@ -1,11 +1,11 @@
 ---
 id: TASK-2
-title: Verify the download checksum in `install.ps1`
+title: Verify the download checksum in install.ps1
 status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T07:17:30Z'
-updated_date: '2026-12-24T12:00:58Z'
+updated_date: '2026-12-26T06:53:07Z'
 labels: []
 dependencies: []
 priority: medium

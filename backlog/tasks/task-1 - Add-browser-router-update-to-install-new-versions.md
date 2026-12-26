@@ -1,6 +1,6 @@
 ---
 id: TASK-1
-title: Add `browser-router update` to install new versions
+title: Add browser-router update to install new versions
 status: To Do
 assignee: []
 created_date: '2026-12-24T07:17:24Z'
