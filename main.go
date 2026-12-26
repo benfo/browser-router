@@ -454,7 +454,7 @@ func configCmd() *cobra.Command {
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "show",
-			Short: "Print the current config as JSON",
+			Short: "Print the current config as YAML",
 			RunE: func(cmd *cobra.Command, args []string) error {
 				cfg, err := loadConfig()
 				if err != nil {
