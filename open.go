@@ -36,6 +36,7 @@ func openURL(rawURL string) error {
 		Time:    time.Now(),
 		URL:     rawURL,
 		Address: address,
+		App:     target.App,
 		Browser: target.Browser,
 		Profile: target.Profile,
 		Rule:    rule,
@@ -46,7 +47,8 @@ func openURL(rawURL string) error {
 // openWithFallback returns the target that was actually launched, and the rule
 // that chose it (empty for a fallback). cfg is nil when it could not be loaded.
 // A fallback keeps the link private if the rule asked for that, but drops the
-// rule's arguments, as they were meant for another browser.
+// rule's arguments, as they were meant for another browser. If an app won't start,
+// the rule's own browser is next.
 func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed func() []knownBrowser) (BrowserTarget, string, error) {
 	var fallback launchOptions
 	link := rawURL
@@ -57,6 +59,14 @@ func openWithFallback(rawURL string, cfg *Config, start launchFunc, installed fu
 		if i := matchIndex(rawURL, cfg); i >= 0 {
 			options = cfg.Rules[i].options()
 			fallback.Private = options.Private
+			if target.App != "" {
+				err := start(target, options, rawURL, cfg)
+				if err == nil {
+					return target, rule, nil
+				}
+				logError(fmt.Errorf("launch %s: %w", target.text(), err))
+				target = cfg.Rules[i].browserTarget(cfg)
+			}
 		}
 		err := start(target, options, link, cfg)
 		if err == nil {

@@ -73,10 +73,10 @@ func TestRouteFirstMatchWins(t *testing.T) {
 		target BrowserTarget
 		rule   string
 	}{
-		{"https://github.com/myorg/x", BrowserTarget{"firefox", "dev"}, "github.com/myorg"},
-		{"https://github.com/other", BrowserTarget{"chrome", ""}, "github.com"},
-		{"https://example.com", BrowserTarget{"edge", ""}, ""},
-		{"http://[bad", BrowserTarget{"edge", ""}, ""},
+		{"https://github.com/myorg/x", BrowserTarget{Browser: "firefox", Profile: "dev"}, "github.com/myorg"},
+		{"https://github.com/other", BrowserTarget{Browser: "chrome", Profile: ""}, "github.com"},
+		{"https://example.com", BrowserTarget{Browser: "edge", Profile: ""}, ""},
+		{"http://[bad", BrowserTarget{Browser: "edge", Profile: ""}, ""},
 	}
 	for _, tt := range tests {
 		target, rule := route(tt.url, cfg)

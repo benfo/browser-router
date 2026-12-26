@@ -102,7 +102,11 @@ func rulesListCmd() *cobra.Command {
 			row("#", "MATCH", "BROWSER", "PROFILE", "OPTIONS")
 			row("---", "-----", "-------", "-------", "-------")
 			for i, r := range cfg.Rules {
-				row(strconv.Itoa(i+1), r.Match, r.Browser, r.Profile, r.options().String())
+				browser, profile := r.Browser, r.Profile
+				if r.App != "" {
+					browser, profile = r.target().text(), ""
+				}
+				row(strconv.Itoa(i+1), r.Match, browser, profile, r.details())
 			}
 			fmt.Printf("\nDefault: %s", cfg.Default.Browser)
 			if cfg.Default.Profile != "" {
@@ -115,7 +119,7 @@ func rulesListCmd() *cobra.Command {
 }
 
 func rulesAddCmd() *cobra.Command {
-	var match, browser, profile, description string
+	var match, app, browser, profile, description string
 	var private bool
 	var extraArgs []string
 	var position int
@@ -128,10 +132,11 @@ func rulesAddCmd() *cobra.Command {
   browser-router rules add --match "localhost:3000" --browser edge
   browser-router rules add --match "regex:github\.com/myorg" --browser firefox
   browser-router rules add --match "bank.com" --browser edge --private
-  browser-router rules add --match "calendar.google.com" --browser chrome --arg "--app={url}"`,
+  browser-router rules add --match "calendar.google.com" --browser chrome --arg "--app={url}"
+  browser-router rules add --match "*.zoom.us" --app zoom --browser edge`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if match == "" || browser == "" {
-				return fmt.Errorf("--match and --browser are required")
+			if match == "" || browser == "" && app == "" {
+				return fmt.Errorf("--match and either --browser or --app are required")
 			}
 
 			cfg, err := loadConfig()
@@ -142,6 +147,7 @@ func rulesAddCmd() *cobra.Command {
 			rule := Rule{
 				Description: description,
 				Match:       match,
+				App:         app,
 				Browser:     browser,
 				Profile:     profile,
 				Private:     private,
@@ -152,7 +158,7 @@ func rulesAddCmd() *cobra.Command {
 			}
 
 			for _, r := range cfg.Rules {
-				if r.Match == match && r.Browser == browser && r.Profile == profile &&
+				if r.Match == match && r.App == app && r.Browser == browser && r.Profile == profile &&
 					r.Private == private && slices.Equal(r.Args, extraArgs) {
 					fmt.Println("Rule already exists.")
 					return nil
@@ -170,21 +176,24 @@ func rulesAddCmd() *cobra.Command {
 				return err
 			}
 
-			fmt.Printf("Added: %s → %s", match, browser)
-			if profile != "" {
-				fmt.Printf(" (profile: %s)", profile)
-			}
-			if options := rule.options().String(); options != "" {
-				fmt.Printf(" [%s]", options)
+			fmt.Printf("Added: %s → %s", match, rule.target().text())
+			if details := rule.details(); details != "" {
+				fmt.Printf(" [%s]", details)
 			}
 			fmt.Println()
+			if app, ok := findApp(rule.App); ok {
+				if err := app.problem(); err != nil {
+					fmt.Printf("Warning: %v, so links open in a browser\n", err)
+				}
+			}
 			warnUnknownProfile(browser, profile)
 			return nil
 		},
 	}
 
 	cmd.Flags().StringVar(&match, "match", "", "URL pattern to match (required)")
-	cmd.Flags().StringVar(&browser, "browser", "", "Browser name to use (required)")
+	cmd.Flags().StringVar(&browser, "browser", "", "Browser name to use (required without --app)")
+	cmd.Flags().StringVar(&app, "app", "", "Desktop app for meeting links: zoom or teams (other links open in the browser)")
 	cmd.Flags().StringVar(&profile, "profile", "", "Browser profile name")
 	cmd.Flags().BoolVar(&private, "private", false, "Open in a private window")
 	cmd.Flags().StringArrayVar(&extraArgs, "arg", nil, "Extra browser argument, can be repeated ({url} is replaced by the link)")
@@ -220,7 +229,7 @@ func rulesRemoveCmd() *cobra.Command {
 				return err
 			}
 
-			fmt.Printf("Removed rule #%d: %s → %s\n", idx, removed.Match, removed.Browser)
+			fmt.Printf("Removed rule #%d: %s → %s\n", idx, removed.Match, removed.target().text())
 			return nil
 		},
 	}
@@ -229,7 +238,7 @@ func rulesRemoveCmd() *cobra.Command {
 func rulesTestCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "test <url>",
-		Short:   "Show which browser a URL would open in without actually opening it",
+		Short:   "Show which browser or app a URL would open in without actually opening it",
 		Args:    cobra.ExactArgs(1),
 		Example: `  browser-router rules test https://mail.google.com`,
 		RunE: func(cmd *cobra.Command, args []string) error {

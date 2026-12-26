@@ -84,9 +84,9 @@ func TestBuildArgs(t *testing.T) {
 		target BrowserTarget
 		want   []string
 	}{
-		{BrowserTarget{"chrome", "Profile 1"}, []string{"--x", "--profile-directory=Profile 1", u}},
-		{BrowserTarget{"firefox", "dev"}, []string{"--x", "-P", "dev", u}},
-		{BrowserTarget{"chrome", ""}, []string{"--x", u}},
+		{BrowserTarget{Browser: "chrome", Profile: "Profile 1"}, []string{"--x", "--profile-directory=Profile 1", u}},
+		{BrowserTarget{Browser: "firefox", Profile: "dev"}, []string{"--x", "-P", "dev", u}},
+		{BrowserTarget{Browser: "chrome", Profile: ""}, []string{"--x", u}},
 	}
 	for _, tt := range tests {
 		if got := buildArgs(tt.target, launchOptions{}, u, BrowserDef{Args: []string{"--x"}}); !reflect.DeepEqual(got, tt.want) {

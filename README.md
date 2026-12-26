@@ -1,6 +1,6 @@
 # browser-router
 
-Set it as your default browser, and each link opens in the browser and profile you choose by rule.
+Set it as your default browser, and each link opens in the browser, profile or desktop app you choose by rule.
 
 ```
  https://github.com/myorg/repo/pull/7
@@ -104,6 +104,26 @@ In the config these are `private: true` and `args: ["--app={url}"]`.
 - `private` works in Chrome, Edge, Brave, Vivaldi and Firefox. If the browser can't open a private window, the link opens privately in another one, never in a normal window.
 - `args` are added to the browser's own `args`. `{url}` is replaced by the link; without it, the link goes at the end. `--app={url}` opens an app window in browsers based on Chromium.
 
+### Desktop apps
+
+On Windows, meeting links can open straight in the app, without leaving a browser tab behind:
+
+```sh
+browser-router rules add --match "*.zoom.us" --app zoom
+browser-router rules add --match "teams.microsoft.com" --app teams --browser edge --profile "Work"
+```
+
+In the config this is `app: zoom`. In the UI, press `Enter` on an app in the Browsers tab, or choose it in any rule.
+
+| App | Links it opens |
+|---|---|
+| `zoom` | `zoom.us/j/...`, and webinar links `zoom.us/w/...` that include your `tk` token, on any `zoom.us` subdomain |
+| `teams` | `/l/meetup-join/...` and `/meet/...` on `teams.microsoft.com` and `teams.cloud.microsoft` |
+
+The meeting password and webinar token are passed on. Other links on these sites, such as account pages, open in the rule's `browser` and `profile`, or in the default browser if it has none. So does a meeting link if the app isn't installed or won't start, and `doctor` warns when an app is missing. `private` and `args` only apply to the browser.
+
+Only these apps can be started, and only by a rule that names them. A meeting link inside a redirect link opens directly in the app, so Safe Links doesn't scan it. Meetings on `teams.live.com` open in a browser.
+
 ### Redirect links
 
 Some apps wrap links in a redirect. For these, rules are checked against the address inside:
@@ -111,7 +131,7 @@ Some apps wrap links in a redirect. For these, rules are checked against the add
 - Microsoft Safe Links, from Outlook and Teams
 - `google.com/url`, from Gmail and Google Docs
 
-If no rule matches the address inside, rules for the redirect link itself apply. The original link is what opens, so Safe Links still scans it. Short links such as `bit.ly` aren't followed, as that would need a network request.
+If no rule matches the address inside, rules for the redirect link itself apply. Unless a desktop app opens it, the original link is what opens, so Safe Links still scans it. Short links such as `bit.ly` aren't followed, as that would need a network request.
 
 ### Tracking parameters
 
@@ -176,7 +196,6 @@ Keep backticks and other special characters out of file names, including Backlog
 
 ## Roadmap
 
-- [ ] Open links in desktop apps such as Zoom and Teams
 - [ ] Popup to choose where a link opens
 - [ ] Rules based on the app a link came from
 - [ ] Keep comments when saving the config

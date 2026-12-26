@@ -24,6 +24,7 @@ var testProfiles = map[string][]BrowserProfile{
 func newTestUI(t *testing.T, rules ...Rule) *uiModel {
 	t.Helper()
 	isolateConfig(t)
+	setInstalledApps(t)
 	cfg := defaultConfig()
 	cfg.Rules = append(cfg.Rules, rules...)
 	if err := saveConfig(cfg); err != nil {
@@ -497,4 +498,72 @@ func TestUIKeepsRuleOptions(t *testing.T) {
 	paste(m, "https://b.com") // options don't leak into other rules
 	press(m, "4", "enter")
 	wantRules(t, rule, Rule{Match: "b.com", Browser: "edge"})
+}
+
+func TestUIAppRule(t *testing.T) {
+	const meeting = "https://zoom.us/j/123?pwd=x"
+	m := newTestUI(t, Rule{Match: "*.zoom.us", Browser: "edge"})
+	setInstalledApps(t, "zoommtg")
+	paste(m, meeting)
+	wantScreen(t, m, "Now   edge, because", "6  zoom app")
+	if strings.Contains(screen(m), "teams app") {
+		t.Error("an app that isn't installed is offered")
+	}
+	press(m, "left", "6")
+	wantScreen(t, m, "updates #1", "opens in edge")
+	press(m, "enter")
+	rule := Rule{Match: "*.zoom.us", App: "zoom", Browser: "edge"} // edge is kept for other links
+	wantRules(t, rule)
+	wantScreen(t, m, "zoom app", "else edge")
+
+	paste(m, meeting)
+	wantScreen(t, m, "Now   zoom app, because of rule #1 *.zoom.us")
+	press(m, "esc")
+	paste(m, "https://zoom.us/account")
+	wantScreen(t, m, "Now   edge, because of rule #1 *.zoom.us")
+	press(m, "6")
+	wantScreen(t, m, "The zoom app can't open this link, so it opens in edge")
+	press(m, "esc", "e")
+	wantScreen(t, m, "Was   *.zoom.us → zoom app [else edge]")
+	press(m, "5", "enter")
+	wantRules(t, Rule{Match: "*.zoom.us", Browser: "firefox", Profile: "dev"})
+
+	m.Update(monitorEvent{URL: meeting, App: "zoom", Rule: "*.zoom.us"})
+	press(m, "2")
+	wantScreen(t, m, "zoom app")
+	m.openDefault(m.cfg.Default)
+	if strings.Contains(screen(m), "zoom app") {
+		t.Error("an app is offered as the default browser")
+	}
+}
+
+func TestUIAppsOnBrowsersTab(t *testing.T) {
+	broad := Rule{Match: "*.microsoft.com", Browser: "edge"}
+	m := newTestUI(t, broad)
+	setInstalledApps(t, "msteams")
+	press(m, "3", "G")
+	wantScreen(t, m, "Desktop apps", "teams         installed", "zoom          not installed", "Rules for Teams", "press enter")
+	press(m, "enter")
+	wantScreen(t, m, "teams.microsoft.com  goes in at #1, above *.microsoft.com", "▸ 6  teams app")
+	press(m, "enter")
+	rule := Rule{Match: "teams.microsoft.com", App: "teams", Browser: "edge"}
+	wantRules(t, rule, broad)
+	wantScreen(t, m, "#1  teams.microsoft.com")
+
+	press(m, "enter") // now edits that rule
+	wantScreen(t, m, "Edit rule #1")
+	press(m, "esc", "up", "enter")
+	if m.panel != nil || !m.statusBad {
+		t.Error("a rule was started for an app that isn't installed")
+	}
+
+	setInstalledApps(t, "zoommtg")
+	press(m, "enter")
+	wantScreen(t, m, "Rule  *.zoom.us", "▸ 6  zoom app")
+	press(m, "esc", "up")
+	wantScreen(t, m, "Profiles in ")
+
+	m.browsers = nil
+	press(m, "g")
+	wantScreen(t, m, "No browsers found.", "Rules for Zoom")
 }

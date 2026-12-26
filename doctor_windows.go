@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"unsafe"
 
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -62,27 +60,4 @@ func handlerPath(command string) string {
 	}
 	path, _, _ := strings.Cut(command, " ")
 	return path
-}
-
-// defaultProgID asks the shell, since where Windows stores the user's choice
-// differs between versions.
-func defaultProgID(scheme string) string {
-	const (
-		assocfIsProtocol = 0x1000
-		assocstrProgID   = 20
-	)
-	name, err := windows.UTF16PtrFromString(scheme)
-	if err != nil {
-		return ""
-	}
-	buf := make([]uint16, 256)
-	size := uint32(len(buf))
-	hr, _, _ := windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocQueryStringW").Call(
-		assocfIsProtocol, assocstrProgID,
-		uintptr(unsafe.Pointer(name)), 0,
-		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
-	if hr != 0 {
-		return ""
-	}
-	return windows.UTF16ToString(buf)
 }

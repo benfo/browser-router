@@ -41,7 +41,7 @@ func TestBuildArgsWithOptions(t *testing.T) {
 			}
 			for _, tt := range tests {
 				want := append(append([]string{}, start...), tt.want...)
-				if got := buildArgs(BrowserTarget{browser, profile}, tt.options, link, def); !reflect.DeepEqual(got, want) {
+				if got := buildArgs(BrowserTarget{Browser: browser, Profile: profile}, tt.options, link, def); !reflect.DeepEqual(got, want) {
 					t.Errorf("%s/%s %+v: got %q, want %q", browser, profile, tt.options, got, want)
 				}
 			}

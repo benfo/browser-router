@@ -113,6 +113,7 @@ func (m *uiModel) setConfig(cfg *Config) {
 			m.browsers = append(m.browsers, browserRow{kb.ConfigKey, kb.exe(), true, false})
 		}
 	}
+	m.cursor[tabBrowsers] = min(m.cursor[tabBrowsers], len(m.browsers)+len(desktopApps)-1)
 	m.moveCursor(0)
 }
 
@@ -259,8 +260,8 @@ func (m *uiModel) ruleFromEvent() tea.Cmd {
 
 // chooseBrowser makes a configured browser the default, or adds a detected one.
 func (m *uiModel) chooseBrowser() tea.Cmd {
-	if len(m.browsers) == 0 {
-		return nil
+	if app, ok := m.selectedApp(); ok {
+		return m.openApp(app)
 	}
 	row := m.browsers[m.cursor[tabBrowsers]]
 	if row.configured {
@@ -282,6 +283,37 @@ func (m *uiModel) chooseBrowser() tea.Cmd {
 		return nil
 	})
 	return nil
+}
+
+// selectedApp returns the app under the cursor on the Browsers tab, where the
+// apps come after the browsers.
+func (m *uiModel) selectedApp() (desktopApp, bool) {
+	i := m.cursor[tabBrowsers] - len(m.browsers)
+	if i < 0 {
+		return desktopApp{}, false
+	}
+	return desktopApps[i], true
+}
+
+// appRule returns the index of the first rule that uses the app, or -1.
+func (m *uiModel) appRule(app desktopApp) int {
+	return slices.IndexFunc(m.cfg.Rules, func(r Rule) bool { return r.App == app.Name })
+}
+
+// openApp edits the app's rule, or starts one with its usual pattern.
+func (m *uiModel) openApp(app desktopApp) tea.Cmd {
+	if i := m.appRule(app); i >= 0 {
+		return m.openEdit(i)
+	}
+	if err := app.problem(); err != nil {
+		m.fail(err)
+		return nil
+	}
+	cmd := m.openPanel(app.Example)
+	p := m.panel
+	p.selectTarget(m, BrowserTarget{App: app.Name})
+	p.stop = max(0, slices.IndexFunc(p.stops, func(s linkStop) bool { return s.pattern == app.Pattern }))
+	return cmd
 }
 
 func (m *uiModel) deleteRule() {
@@ -354,7 +386,7 @@ func (m *uiModel) rowCount() int {
 	case tabSettings:
 		return len(m.settings())
 	}
-	return len(m.browsers)
+	return len(m.browsers) + len(desktopApps)
 }
 
 func (m *uiModel) moveCursor(delta int) {
@@ -431,7 +463,7 @@ func (m *uiModel) footer() []string {
 	case m.tab == tabSettings:
 		help = "enter switch, edit or add   d delete   tab next   q quit"
 	default:
-		help = "enter set default or add   tab next   q quit"
+		help = "enter set default, add or make app rule   tab next   q quit"
 	}
 	return []string{status, styleFaint.Render(help)}
 }
@@ -440,6 +472,7 @@ func (m *uiModel) footer() []string {
 func (m *uiModel) list(space int) []string {
 	var head, rows, tail []string
 	marked := m.cursor[m.tab]
+	section := -1 // row that the heading for apps goes above
 	switch m.tab {
 	case tabRules:
 		rows = m.ruleRows()
@@ -453,17 +486,30 @@ func (m *uiModel) list(space int) []string {
 		rows = m.eventRows()
 	case tabBrowsers:
 		if len(m.browsers) == 0 {
-			return []string{styleFaint.Render("No browsers found.")}
+			head = []string{styleFaint.Render("No browsers found.")}
 		}
-		rows, tail = m.browserRows(), m.profileLines()
+		rows, section = append(m.browserRows(), appRows()...), len(m.browsers)
+		if app, ok := m.selectedApp(); ok {
+			tail = m.appLines(app)
+		} else {
+			tail = m.profileLines()
+		}
 	case tabSettings:
 		rows, tail = m.settingRows(), m.settingExample()
 	}
 
-	visible := max(space-len(head)-len(tail), 1)
+	heading := []string{"", styleBold.Render("Desktop apps")}
+	visible := space - len(head) - len(tail)
+	if section >= 0 {
+		visible -= len(heading)
+	}
+	visible = max(visible, 1)
 	start := max(0, min(marked-visible/2, len(rows)-visible))
 	out := head
 	for i := start; i < min(start+visible, len(rows)); i++ {
+		if i == section {
+			out = append(out, heading...)
+		}
 		if i == marked {
 			out = append(out, styleAccent.Render("▸ "+ansi.Strip(rows[i])))
 		} else {
@@ -477,12 +523,12 @@ func (m *uiModel) ruleRows() []string {
 	width := max(min(m.width-54, 50), 20)
 	var rows []string
 	for i, r := range m.cfg.Rules {
-		row := fmt.Sprintf("%3d  %s  %s", i+1, pad(r.Match, width), pad(m.label(BrowserTarget{Browser: r.Browser, Profile: r.Profile}), 22))
+		row := fmt.Sprintf("%3d  %s  %s", i+1, pad(r.Match, width), pad(m.label(r.target()), 22))
 		if by := blockedBy(m.cfg.Rules, i); by >= 0 {
 			row += fmt.Sprintf("  never runs: see #%d", by+1)
 		}
-		if options := r.options().String(); options != "" {
-			row += "  " + printable(options)
+		if details := r.details(); details != "" {
+			row += "  " + printable(details)
 		}
 		rows = append(rows, row)
 	}
@@ -501,7 +547,7 @@ func (m *uiModel) eventRows() []string {
 		if e.Address != "" {
 			link = "↪ " + e.Address
 		}
-		target := m.label(BrowserTarget{Browser: e.Browser, Profile: e.Profile})
+		target := m.label(BrowserTarget{App: e.App, Browser: e.Browser, Profile: e.Profile})
 		rows = append(rows, fmt.Sprintf("%s  %s  %s  %s", e.Time.Local().Format("15:04:05"), pad(link, width), pad(target, 20), printable(rule)))
 	}
 	return rows
@@ -524,6 +570,34 @@ func (m *uiModel) browserRows() []string {
 		rows = append(rows, fmt.Sprintf("%s  %s  %s", pad(b.name, 12), pad(note, 10), exe))
 	}
 	return rows
+}
+
+func appRows() []string {
+	var rows []string
+	for _, app := range desktopApps {
+		state := "installed"
+		if err := checkScheme(app.Scheme); err != nil {
+			state = err.Error()
+		}
+		rows = append(rows, pad(app.Name, 12)+"  "+state)
+	}
+	return rows
+}
+
+func (m *uiModel) appLines(app desktopApp) []string {
+	lines := []string{"", styleBold.Render("Rules for " + app.Label)}
+	for i, r := range m.cfg.Rules {
+		if r.App == app.Name {
+			lines = append(lines, fmt.Sprintf("  #%d  %s", i+1, printable(r.Match)))
+		}
+	}
+	if len(lines) > 2 {
+		return lines
+	}
+	if app.problem() != nil {
+		return append(lines, styleFaint.Render("  none"))
+	}
+	return append(lines, styleFaint.Render("  none, press enter to open meeting links in the app"))
 }
 
 func (m *uiModel) profileLines() []string {

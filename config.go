@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -20,7 +21,8 @@ type Config struct {
 type Rule struct {
 	Description string   `yaml:"description,omitempty"`
 	Match       string   `yaml:"match"`
-	Browser     string   `yaml:"browser"`
+	App         string   `yaml:"app,omitempty"` // desktop app for the links it can open
+	Browser     string   `yaml:"browser,omitempty"`
 	Profile     string   `yaml:"profile,omitempty"`
 	Private     bool     `yaml:"private,omitempty"`
 	Args        []string `yaml:"args,omitempty"` // {url} is replaced by the link
@@ -28,9 +30,49 @@ type Rule struct {
 
 func (r Rule) options() launchOptions { return launchOptions{Private: r.Private, Args: r.Args} }
 
+// target is what the rule was made for: its app, or else its browser.
+func (r Rule) target() BrowserTarget {
+	if r.App != "" {
+		return BrowserTarget{App: r.App}
+	}
+	return BrowserTarget{Browser: r.Browser, Profile: r.Profile}
+}
+
+// browserTarget is where links open that the rule's app can't. Only a rule with
+// an app can leave out the browser, which then is the default one.
+func (r Rule) browserTarget(cfg *Config) BrowserTarget {
+	if r.App != "" && r.Browser == "" {
+		return cfg.Default
+	}
+	return BrowserTarget{Browser: r.Browser, Profile: r.Profile}
+}
+
+// details describes the rest of the rule after its target.
+func (r Rule) details() string {
+	var parts []string
+	if r.App != "" && r.Browser != "" {
+		parts = append(parts, "else "+BrowserTarget{Browser: r.Browser, Profile: r.Profile}.text())
+	}
+	if options := r.options().String(); options != "" {
+		parts = append(parts, options)
+	}
+	return strings.Join(parts, ", ")
+}
+
 type BrowserTarget struct {
+	App     string `yaml:"-"` // set instead of the browser when a desktop app opens the link
 	Browser string `yaml:"browser"`
 	Profile string `yaml:"profile,omitempty"`
+}
+
+func (t BrowserTarget) text() string {
+	switch {
+	case t.App != "":
+		return t.App + " app"
+	case t.Profile != "":
+		return t.Browser + " / " + t.Profile
+	}
+	return t.Browser
 }
 
 type BrowserDef struct {

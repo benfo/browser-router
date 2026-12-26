@@ -5,6 +5,7 @@ package main
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -52,6 +53,23 @@ func TestCheckBrowsersAndRules(t *testing.T) {
 	}
 	if got, want := levels(checkRules(cfg)), []checkLevel{checkOK, checkFail, checkFail, checkFail, checkOK}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rules: got %v, want %v", got, want)
+	}
+}
+
+func TestCheckAppRules(t *testing.T) {
+	setInstalledApps(t, "zoommtg")
+	cfg := defaultConfig()
+	cfg.Rules = []Rule{
+		{Match: "*.zoom.us", App: "zoom"},
+		{Match: "teams.microsoft.com", App: "teams"},
+		{Match: "example.com", App: "nosuchapp"},
+	}
+	checks := checkRules(cfg)
+	if got, want := levels(checks), []checkLevel{checkOK, checkWarn, checkFail, checkOK}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if !strings.Contains(checks[1].message, "Teams") {
+		t.Errorf("got %q", checks[1].message)
 	}
 }
 

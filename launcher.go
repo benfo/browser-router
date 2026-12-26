@@ -50,6 +50,10 @@ func (o launchOptions) check(browser string) error {
 }
 
 func launch(target BrowserTarget, options launchOptions, rawURL string, cfg *Config) error {
+	if target.App != "" {
+		return launchApp(target.App, rawURL)
+	}
+
 	def, ok := cfg.Browsers[target.Browser]
 	if !ok {
 		return fmt.Errorf("unknown browser %q — add it with: browser-router browsers detect --add all", target.Browser)

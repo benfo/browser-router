@@ -23,10 +23,10 @@ func TestOpenWithFallback(t *testing.T) {
 		rule    string
 		wantErr bool
 	}{
-		{"rule", cfg, nil, []string{"chrome"}, BrowserTarget{ruled.Browser, ruled.Profile}, ruled.Match, false},
+		{"rule", cfg, nil, []string{"chrome"}, BrowserTarget{Browser: ruled.Browser, Profile: ruled.Profile}, ruled.Match, false},
 		{"default after rule fails", cfg, []string{"chrome"}, []string{"chrome", "edge"}, cfg.Default, "", false},
-		{"installed after default fails", cfg, []string{"chrome", "edge"}, []string{"chrome", "edge", "firefox"}, BrowserTarget{"firefox", ""}, "", false},
-		{"unreadable config", nil, nil, []string{"firefox"}, BrowserTarget{"firefox", ""}, "", false},
+		{"installed after default fails", cfg, []string{"chrome", "edge"}, []string{"chrome", "edge", "firefox"}, BrowserTarget{Browser: "firefox", Profile: ""}, "", false},
+		{"unreadable config", nil, nil, []string{"firefox"}, BrowserTarget{Browser: "firefox", Profile: ""}, "", false},
 		{"nothing works", nil, []string{"firefox"}, []string{"firefox"}, BrowserTarget{}, "", true},
 	}
 	for _, tt := range tests {

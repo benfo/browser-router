@@ -8,12 +8,15 @@ import (
 	"strings"
 )
 
-// route returns the target browser and the rule pattern that matched.
+// route returns the target app or browser and the rule pattern that matched.
 // Rule is empty string when the default browser is used.
 func route(rawURL string, cfg *Config) (BrowserTarget, string) {
 	if i := matchIndex(rawURL, cfg); i >= 0 {
 		rule := cfg.Rules[i]
-		return BrowserTarget{Browser: rule.Browser, Profile: rule.Profile}, rule.Match
+		if appAddress(rule.App, rawURL) != "" {
+			return BrowserTarget{App: rule.App}, rule.Match
+		}
+		return rule.browserTarget(cfg), rule.Match
 	}
 	return cfg.Default, ""
 }
@@ -196,20 +199,39 @@ func validateRule(rule Rule, cfg *Config) error {
 	if err := validatePattern(rule.Match); err != nil {
 		return err
 	}
-	if err := validateBrowser(rule.Browser, cfg); err != nil {
-		return err
+	if rule.App != "" {
+		if err := validateApp(rule.App); err != nil {
+			return err
+		}
 	}
-	return rule.options().check(rule.Browser)
+	if rule.App == "" || rule.Browser != "" {
+		if err := validateBrowser(rule.Browser, cfg); err != nil {
+			return err
+		}
+	} else if rule.Profile != "" {
+		return errors.New("a profile needs a browser")
+	}
+	return rule.options().check(rule.browserTarget(cfg).Browser)
 }
 
 func testURL(rawURL string, cfg *Config) {
 	target, rule := route(rawURL, cfg)
-	def, ok := cfg.Browsers[target.Browser]
 
 	fmt.Printf("URL:     %s\n", rawURL)
 	if _, address := matchLink(rawURL, cfg); address != rawURL {
 		fmt.Printf("Inside:  %s\n", address)
 	}
+	if app, ok := findApp(target.App); ok {
+		fmt.Printf("App:     %s\n", app.Label)
+		fmt.Printf("Opens:   %s\n", appAddress(app.Name, rawURL))
+		fmt.Printf("Rule:    %s\n", rule)
+		if err := app.problem(); err != nil {
+			fmt.Printf("Problem: %v, so a browser is used\n", err)
+		}
+		fmt.Printf("Else:    %s\n", cfg.Rules[matchIndex(rawURL, cfg)].browserTarget(cfg).text())
+		return
+	}
+	def, ok := cfg.Browsers[target.Browser]
 	if link := cfg.linkToOpen(rawURL); link != rawURL {
 		fmt.Printf("Opens:   %s\n", link)
 	}
@@ -219,7 +241,11 @@ func testURL(rawURL string, cfg *Config) {
 	}
 	if rule != "" {
 		fmt.Printf("Rule:    %s\n", rule)
-		options := cfg.Rules[matchIndex(rawURL, cfg)].options()
+		matched := cfg.Rules[matchIndex(rawURL, cfg)]
+		if matched.App != "" {
+			fmt.Printf("App:     %s can't open this link\n", matched.App)
+		}
+		options := matched.options()
 		if text := options.String(); text != "" {
 			fmt.Printf("Options: %s\n", text)
 		}

@@ -110,27 +110,43 @@ func checkBrowsers(cfg *Config) []check {
 }
 
 func checkRules(cfg *Config) []check {
-	target := func(label, browser, profile string, options launchOptions, err error) check {
+	target := func(label string, t BrowserTarget, details string, err error) check {
 		if err != nil {
 			return check{checkFail, fmt.Sprintf("%s: %v", label, err)}
 		}
-		if unknownProfile(browser, profile) {
-			return check{checkWarn, fmt.Sprintf("%s: %s has no profile named %q", label, browser, profile)}
+		text := t.text()
+		if details != "" {
+			text += " [" + details + "]"
 		}
-		if profile != "" {
-			browser += " / " + profile
+		return check{checkOK, label + " → " + text}
+	}
+
+	// These don't stop a link from opening.
+	warning := func(label string, r Rule) (check, bool) {
+		if unknownProfile(r.Browser, r.Profile) {
+			return check{checkWarn, fmt.Sprintf("%s: %s has no profile named %q", label, r.Browser, r.Profile)}, true
 		}
-		if text := options.String(); text != "" {
-			browser += " [" + text + "]"
+		if app, ok := findApp(r.App); ok {
+			if err := app.problem(); err != nil {
+				return check{checkWarn, fmt.Sprintf("%s: %v, so links open in %s", label, err, r.browserTarget(cfg).text())}, true
+			}
 		}
-		return check{checkOK, label + " → " + browser}
+		return check{}, false
 	}
 
 	var checks []check
-	for i, r := range cfg.Rules {
-		checks = append(checks, target(fmt.Sprintf("#%d %s", i+1, r.Match), r.Browser, r.Profile, r.options(), validateRule(r, cfg)))
+	add := func(label string, r Rule, err error) {
+		c, warn := warning(label, r)
+		if err != nil || !warn {
+			c = target(label, r.target(), r.details(), err)
+		}
+		checks = append(checks, c)
 	}
-	return append(checks, target("everything else", cfg.Default.Browser, cfg.Default.Profile, launchOptions{}, validateBrowser(cfg.Default.Browser, cfg)))
+	for i, r := range cfg.Rules {
+		add(fmt.Sprintf("#%d %s", i+1, r.Match), r, validateRule(r, cfg))
+	}
+	add("everything else", Rule{Browser: cfg.Default.Browser, Profile: cfg.Default.Profile}, validateBrowser(cfg.Default.Browser, cfg))
+	return checks
 }
 
 // checkTracking returns nothing if the config doesn't mention tracking.

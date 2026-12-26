@@ -42,6 +42,9 @@ type rulePanel struct {
 
 func (m *uiModel) newPanel(mode panelMode, selected BrowserTarget) *rulePanel {
 	p := &rulePanel{mode: mode, edit: -1, targets: m.targets(selected)}
+	if mode != modeDefault {
+		p.targets = append(p.targets, m.appTargets()...)
+	}
 	p.selectTarget(m, selected)
 	p.input = textinput.New()
 	p.input.Prompt = ""
@@ -61,7 +64,7 @@ func (m *uiModel) openPanel(text string) tea.Cmd {
 
 func (m *uiModel) openEdit(index int) tea.Cmd {
 	rule := m.cfg.Rules[index]
-	m.panel = m.newPanel(modeText, BrowserTarget{Browser: rule.Browser, Profile: rule.Profile})
+	m.panel = m.newPanel(modeText, rule.target())
 	m.panel.edit, m.panel.rule = index, rule
 	m.panel.input.SetValue(rule.Match)
 	if u, stops, start := patternStops(rule.Match); u != nil {
@@ -122,13 +125,25 @@ func (m *uiModel) targets(extra BrowserTarget) []BrowserTarget {
 		if b.found {
 			profiles := m.profilesOf(b.name)
 			for _, p := range profiles {
-				out = append(out, BrowserTarget{b.name, profileValue(b.name, p, profiles)})
+				out = append(out, BrowserTarget{Browser: b.name, Profile: profileValue(b.name, p, profiles)})
 			}
 			if len(profiles) == 0 {
 				out = append(out, BrowserTarget{Browser: b.name})
 			}
 		}
 		addUsed(b.name)
+	}
+	return out
+}
+
+// appTargets lists the apps that are installed or already used by a rule.
+func (m *uiModel) appTargets() []BrowserTarget {
+	var out []BrowserTarget
+	for _, app := range desktopApps {
+		used := slices.ContainsFunc(m.cfg.Rules, func(r Rule) bool { return r.App == app.Name })
+		if used || app.problem() == nil {
+			out = append(out, BrowserTarget{App: app.Name})
+		}
 	}
 	return out
 }
@@ -163,15 +178,18 @@ func (m *uiModel) sameTarget(a, b BrowserTarget) bool {
 
 // ruleLabel is label for a rule's target, with its options.
 func (m *uiModel) ruleLabel(r Rule) string {
-	label := m.label(BrowserTarget{Browser: r.Browser, Profile: r.Profile})
-	if options := r.options().String(); options != "" {
-		label += " [" + printable(options) + "]"
+	label := m.label(r.target())
+	if details := r.details(); details != "" {
+		label += " [" + printable(details) + "]"
 	}
 	return label
 }
 
 // label names a target the way the browser does.
 func (m *uiModel) label(t BrowserTarget) string {
+	if t.App != "" {
+		return printable(t.text())
+	}
 	name := t.Profile
 	if p, ok := m.findProfile(t); ok && p.DisplayName != "" {
 		name = p.DisplayName
@@ -198,13 +216,22 @@ func (m *uiModel) nowTarget(u *url.URL) BrowserTarget {
 	return target
 }
 
-// nowPrivate reports whether the panel's link opens in a private window now.
-func (m *uiModel) nowPrivate() bool {
+// nowRule is the rule that applies to the panel's link now, or nil.
+func (m *uiModel) nowRule() *Rule {
 	if m.panel.given == nil {
-		return false
+		return nil
 	}
 	i := matchIndex(m.panel.given.String(), m.cfg)
-	return i >= 0 && m.cfg.Rules[i].Private
+	if i < 0 {
+		return nil
+	}
+	return &m.cfg.Rules[i]
+}
+
+// nowPrivate reports whether the panel's link opens in a private window now.
+func (m *uiModel) nowPrivate() bool {
+	rule := m.nowRule()
+	return rule != nil && rule.Private
 }
 
 // ── update ────────────────────────────────────────────────────────────────────
@@ -281,19 +308,20 @@ func (p *rulePanel) pattern() string {
 }
 
 func (m *uiModel) togglePrivate() {
-	if m.panel.mode != modeDefault {
+	if m.panel.mode != modeDefault && m.panel.selected().App == "" {
 		private := !m.newRule().Private
 		m.panel.private = &private
 	}
 }
 
 // newRule is the rule the panel would save. What the panel doesn't set comes from
-// the rule being edited or updated. A new rule starts as private as its link is now.
+// the rule being edited or updated, so choosing an app keeps the browser for links
+// the app can't open. A new rule starts as private as its link is now.
 func (m *uiModel) newRule() Rule {
 	p := m.panel
 	t := p.selected()
 	// Keep the profile as it was written if it wasn't changed.
-	if old := (BrowserTarget{Browser: p.rule.Browser, Profile: p.rule.Profile}); p.edit >= 0 && m.sameTarget(t, old) {
+	if old := p.rule.target(); p.edit >= 0 && m.sameTarget(t, old) {
 		t = old
 	}
 	rule := p.rule
@@ -302,12 +330,19 @@ func (m *uiModel) newRule() Rule {
 			rule = m.cfg.Rules[i]
 		} else {
 			rule.Private = m.nowPrivate()
+			// Other links that the pattern matches stay in the browser they open in now.
+			if now := m.nowRule(); t.App != "" && now != nil {
+				rule.Browser, rule.Profile = now.Browser, now.Profile
+			}
 		}
 	}
 	if p.private != nil {
 		rule.Private = *p.private
 	}
-	rule.Match, rule.Browser, rule.Profile = p.pattern(), t.Browser, t.Profile
+	rule.Match, rule.App = p.pattern(), t.App
+	if t.App == "" {
+		rule.Browser, rule.Profile = t.Browser, t.Profile
+	}
 	return rule
 }
 
@@ -402,7 +437,7 @@ func (m *uiModel) panelView(space int) []string {
 	}
 	head = append(head, "")
 	if p.edit >= 0 {
-		old := BrowserTarget{Browser: p.rule.Browser, Profile: p.rule.Profile}
+		old := p.rule.target()
 		now = &old
 		head = append(head, "Was   "+printable(p.rule.Match)+" → "+m.ruleLabel(p.rule))
 	}
@@ -495,6 +530,9 @@ func (m *uiModel) planLines() (*rulePlan, []string) {
 		if i := matchIndex(link, plan.cfg); i != plan.index {
 			target, _ := route(link, plan.cfg)
 			lines = append(lines, styleBad.Render(fmt.Sprintf("This link would still open in %s, %s", m.label(target), m.reason(plan.cfg, link))))
+		} else if app := rules[i].App; app != "" && appAddress(app, link) == "" {
+			target, _ := route(link, plan.cfg)
+			lines = append(lines, styleFaint.Render(fmt.Sprintf("The %s app can't open this link, so it opens in %s", app, m.label(target))))
 		}
 	}
 	for i := plan.index + 1; i < len(rules); i++ {
@@ -523,7 +561,7 @@ func (m *uiModel) targetLines(space int, now *BrowserTarget) []string {
 		if p.targets[i].Profile == "" && len(m.profilesOf(p.targets[i].Browser)) > 0 {
 			line += " (last used profile)"
 		}
-		if i == p.target && p.mode != modeDefault && m.newRule().Private {
+		if i == p.target && p.mode != modeDefault && p.targets[i].App == "" && m.newRule().Private {
 			line += " [private]"
 		}
 		if i == p.target {
@@ -574,6 +612,9 @@ func (m *uiModel) checkLines(plan *rulePlan) []string {
 		}
 		width := max(m.width-44, 20)
 		if matchIndex(link, plan.cfg) == plan.index {
+			if target, _ := route(link, plan.cfg); plan.cfg.Rules[plan.index].App != "" && target.App == "" {
+				note = styleFaint.Render("  opens in "+m.label(target)) + note
+			}
 			if len(yes) < maxMatching {
 				yes = append(yes, styleGood.Render("✓ ")+ansi.Truncate(text, width, "…")+note)
 			}

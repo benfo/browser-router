@@ -14,6 +14,7 @@ type monitorEvent struct {
 	Time    time.Time `json:"time"`
 	URL     string    `json:"url"`
 	Address string    `json:"address,omitempty"` // address inside a redirect link, if that decided the browser
+	App     string    `json:"app,omitempty"`     // set instead of the browser
 	Browser string    `json:"browser"`
 	Profile string    `json:"profile"`
 	Rule    string    `json:"rule"` // empty = no rule matched, default browser used
