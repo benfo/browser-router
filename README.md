@@ -52,7 +52,7 @@ browser-router update           # install the latest release
 browser-router update --check   # only say whether there is a newer one
 ```
 
-The download is checked against the release's checksums, and the current version is put back if anything fails. A build that is newer than the latest release, or whose version is unknown, is only replaced with `--force`. Copies installed with `go install` are updated by running that command again. Versions up to v0.3.0 don't have `update`, so install again once. Browser Router only looks for updates when you run this command, never when opening a link.
+A progress bar shows the download. It is checked against the release's checksums, and the current version is put back if anything fails. A build that is newer than the latest release, or whose version is unknown, is only replaced with `--force`. Copies installed with `go install` are updated by running that command again. Versions up to v0.3.0 don't have `update`, so install again once. Browser Router only looks for updates when you run this command, never when opening a link.
 
 ## Rules
 

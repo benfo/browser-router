@@ -53,6 +53,7 @@ type updater struct {
 	goInstalled bool
 	rename      func(from, to string) error
 	out         io.Writer
+	showBar     bool // draw a progress bar while downloading
 }
 
 func updateCmd() *cobra.Command {
@@ -79,6 +80,7 @@ func updateCmd() *cobra.Command {
 				goInstalled: isGoInstalled(self),
 				rename:      renameFile,
 				out:         cmd.OutOrStdout(),
+				showBar:     canShowProgress(os.Stdout),
 			}
 			if u.goInstalled {
 				u.programs = u.programs[:1] // go install doesn't build the handler
@@ -139,7 +141,7 @@ func isGoInstalled(path string) bool {
 
 func (u updater) run(checkOnly, force bool) error {
 	client := &http.Client{Timeout: 5 * time.Minute}
-	data, err := download(client, u.releaseURL)
+	data, err := download(client, u.releaseURL, nil)
 	if err != nil {
 		return fmt.Errorf("could not look up the latest release: %w", err)
 	}
@@ -252,10 +254,10 @@ func (u updater) fetch(client *http.Client, r release) ([][]byte, error) {
 	if runtime.GOOS == "windows" {
 		archiveName = fmt.Sprintf("browser-router_windows_%s.zip", runtime.GOARCH)
 	}
-	get := func(name string) ([]byte, error) {
+	get := func(name string, bar *progressBar) ([]byte, error) {
 		for _, asset := range r.Assets {
 			if asset.Name == name {
-				data, err := download(client, asset.URL)
+				data, err := download(client, asset.URL, bar)
 				if err != nil {
 					return nil, fmt.Errorf("could not download %s: %w", name, err)
 				}
@@ -265,11 +267,15 @@ func (u updater) fetch(client *http.Client, r release) ([][]byte, error) {
 		return nil, fmt.Errorf("release %s has no %s", r.Tag, name)
 	}
 
-	sums, err := get("checksums.txt")
+	sums, err := get("checksums.txt", nil)
 	if err != nil {
 		return nil, err
 	}
-	archive, err := get(archiveName)
+	var bar *progressBar
+	if u.showBar {
+		bar = &progressBar{out: u.out, label: "Downloading " + r.Tag}
+	}
+	archive, err := get(archiveName, bar)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +300,8 @@ func (u updater) fetch(client *http.Client, r release) ([][]byte, error) {
 	return files, nil
 }
 
-func download(client *http.Client, url string) ([]byte, error) {
+// download shows its progress if bar is not nil.
+func download(client *http.Client, url string, bar *progressBar) ([]byte, error) {
 	resp, err := client.Get(url)
 	if err != nil {
 		return nil, err
@@ -303,7 +310,12 @@ func download(client *http.Client, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("the server answered %s", resp.Status)
 	}
-	return readLimited(resp.Body)
+	if bar == nil {
+		return readLimited(resp.Body)
+	}
+	bar.start(resp.ContentLength)
+	defer bar.finish()
+	return readLimited(io.TeeReader(resp.Body, bar))
 }
 
 func readLimited(r io.Reader) ([]byte, error) {
