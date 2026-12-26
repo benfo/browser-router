@@ -52,7 +52,7 @@ browser-router update           # install the latest release
 browser-router update --check   # only say whether there is a newer one
 ```
 
-The download is checked against the release's checksums, and the current version is put back if anything fails. A build newer than the latest release is only replaced with `--force`. Copies installed with `go install` are updated by running that command again. Versions up to v0.3.0 don't have `update`, so install again once. Browser Router only looks for updates when you run this command, never when opening a link.
+The download is checked against the release's checksums, and the current version is put back if anything fails. A build that is newer than the latest release, or whose version is unknown, is only replaced with `--force`. Copies installed with `go install` are updated by running that command again. Versions up to v0.3.0 don't have `update`, so install again once. Browser Router only looks for updates when you run this command, never when opening a link.
 
 ## Rules
 
@@ -172,8 +172,13 @@ Pushing a version tag publishes a release:
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
+Keep backticks and other special characters out of file names, including Backlog task titles, which become file names. Go refuses to package them, which breaks `go install` for that release.
+
 ## Roadmap
 
+- [ ] Open links in desktop apps such as Zoom and Teams
+- [ ] Popup to choose where a link opens
+- [ ] Rules based on the app a link came from
 - [ ] Keep comments when saving the config
 - [ ] Config path override, for synced folders
 - [ ] Default browser support on macOS
