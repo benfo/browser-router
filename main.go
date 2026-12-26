@@ -30,6 +30,7 @@ func main() {
 		uiCmd(),
 		monitorCmd(),
 		doctorCmd(),
+		updateCmd(),
 	)
 
 	if err := root.Execute(); err != nil {

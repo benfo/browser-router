@@ -23,7 +23,7 @@ Detects Chrome, Edge, Brave, Vivaldi and Firefox. Works on Windows and Linux. On
 
 ## Install
 
-Windows (run again to update):
+Windows:
 
 ```powershell
 irm https://raw.githubusercontent.com/benfo/browser-router/main/install.ps1 | iex
@@ -44,6 +44,15 @@ browser-router browsers detect --add all   # add installed browsers
 browser-router register                    # on Windows, then choose it in Default Apps
 browser-router doctor                      # check that everything works
 ```
+
+To update a copy installed with the script or from an archive:
+
+```sh
+browser-router update           # install the latest release
+browser-router update --check   # only say whether there is a newer one
+```
+
+The download is checked against the release's checksums, and the current version is put back if anything fails. A build newer than the latest release is only replaced with `--force`. Copies installed with `go install` are updated by running that command again. Versions up to v0.3.0 don't have `update`, so install again once. Browser Router only looks for updates when you run this command, never when opening a link.
 
 ## Rules
 
@@ -165,7 +174,6 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## Roadmap
 
-- [ ] `browser-router update`
 - [ ] Keep comments when saving the config
 - [ ] Config path override, for synced folders
 - [ ] Default browser support on macOS

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -13,12 +14,10 @@ import (
 )
 
 func checkRegistration() []check {
-	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Classes\BrowserRouter\shell\open\command`, registry.QUERY_VALUE)
-	if err != nil {
+	handler, err := registeredHandler()
+	if errors.Is(err, registry.ErrNotExist) {
 		return []check{{checkFail, "not registered — run: browser-router register"}}
 	}
-	command, _, err := k.GetStringValue("")
-	k.Close()
 	if err != nil {
 		return []check{{checkFail, "registration is incomplete — run: browser-router register"}}
 	}
@@ -32,13 +31,27 @@ func checkRegistration() []check {
 		}
 	}
 
-	handler := handlerPath(command)
 	if _, err := os.Stat(handler); err != nil {
 		return append(checks, check{checkFail, fmt.Sprintf("registered handler is missing: %s — run: browser-router register", handler)})
 	}
 	return append(checks,
 		check{checkOK, "handler: " + handler},
 		checkHandlerVersion(appVersion(), fileVersion(handler)))
+}
+
+// registeredHandler is the program Windows starts for links.
+func registeredHandler() (string, error) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Classes\BrowserRouter\shell\open\command`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", err
+	}
+	defer k.Close()
+	command, _, err := k.GetStringValue("")
+	if err != nil {
+		// Not wrapped, as ErrNotExist means there is no registration at all.
+		return "", fmt.Errorf("read the registered command: %v", err)
+	}
+	return handlerPath(command), nil
 }
 
 // handlerPath extracts the executable from a command like: "C:\path\open.exe" "%1"

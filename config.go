@@ -130,9 +130,15 @@ func replaceFile(path string, data []byte) error {
 		return err
 	}
 
-	// Windows refuses the rename while another process is reading the file.
+	return renameFile(tmp.Name(), path)
+}
+
+// renameFile retries for a moment, as Windows refuses the rename while another
+// process is reading the file.
+func renameFile(from, to string) error {
 	for attempt := 0; ; attempt++ {
-		if err = os.Rename(tmp.Name(), path); err == nil || attempt == 20 {
+		err := os.Rename(from, to)
+		if err == nil || attempt == 20 {
 			return err
 		}
 		time.Sleep(10 * time.Millisecond)
